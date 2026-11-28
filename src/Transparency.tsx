@@ -1,0 +1,59 @@
+// What Crew Link reads, what it shares, and what it never touches — shown before anyone downloads the app.
+
+const SOURCE = 'https://github.com/SCDA-DS/crew-link';
+
+const ROWS: { what: string; detail: string; shared: 'always' | 'on' | 'off' | 'never' }[] = [
+  { what: 'Your in-game name', detail: 'So your crew knows whose card it is.', shared: 'always' },
+  { what: 'Vitals', detail: 'Health, heart rate, oxygen, body temperature, food and water.', shared: 'on' },
+  { what: 'Status', detail: 'Alive, downed or dead; "Need medic"; on foot or seated; crew role and seat. Also spawn / downed / death events.', shared: 'on' },
+  { what: 'Location', detail: 'System, planet or moon, station or zone; armistice zone.', shared: 'on' },
+  { what: 'Ship', detail: 'Ship name, hull and shields, quantum travel and destination.', shared: 'on' },
+  { what: 'Environment', detail: 'Outside temperature, radiation, breathable air.', shared: 'off' },
+  { what: 'Tracked contract', detail: 'Title and current objective.', shared: 'off' },
+  { what: 'CrimeStat', detail: 'Your CrimeStat level.', shared: 'off' },
+  { what: 'aUEC balance', detail: "The game's feed includes it. Crew Link reads past it and never sends it.", shared: 'never' },
+];
+
+const LABEL = { always: 'Always, while linked', on: 'Shared — you can switch it off', off: 'Off — only if you switch it on', never: 'Never sent' };
+
+export function Transparency() {
+  return (
+    <section className="cl-panel cl-trust" aria-label="What Crew Link reads and shares">
+      <h2>What Crew Link reads and shares</h2>
+      <p>
+        Crew Link only reads <b>Star Citizen's own telemetry feed</b> — a data stream the game itself offers on your PC (127.0.0.1) once you
+        switch it on. It does <b>not</b> read game memory, inject anything, read your files, log keys or touch chat.
+      </p>
+      <div className="cl-scroll">
+        <table className="cl-table">
+          <thead><tr><th>Data</th><th>What it is</th><th>Shared with your org?</th></tr></thead>
+          <tbody>
+            {ROWS.map((r) => (
+              <tr key={r.what}>
+                <th scope="row">{r.what}</th>
+                <td>{r.detail}</td>
+                <td><span className={`cl-share ${r.shared}`}>{LABEL[r.shared]}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3>Who sees it</h3>
+      <ul>
+        <li>Only members of the <b>one org you choose</b> when you link your PC (or nobody). You can change it or unlink any time on this page.</li>
+        <li>Statuses disappear from the screen when you close the game, pause, or quit the app. Events (downed, died, medic calls) are kept for <b>2 days</b>, then deleted.</li>
+        <li>Your Discord login never goes into the app. It gets its own random key, which you approve once here; only a scrambled (SHA-256) copy is stored.</li>
+      </ul>
+      <h3>Check it yourself</h3>
+      <ul>
+        <li>The app's page (http://127.0.0.1:47911 on your PC) shows <b>exactly</b> what it sends, live, and everything the game gives it.</li>
+        <li>Turning on telemetry changes two things, both shown before you press the button: one line in the game's <code>user.cfg</code> and one Windows setting (<code>GRPC_CLIENT_SERVER_ENABLED</code>).</li>
+        <li>
+          The source code is public: <a href={SOURCE} target="_blank" rel="noreferrer">github.com/SCDA-DS/crew-link</a>. The download is rebuilt from that code on every
+          change and checked byte-for-byte; its SHA-256 is in <a href="/download/CrewLink.exe.sha256">CrewLink.exe.sha256</a>.
+        </li>
+      </ul>
+      <p className="muted small">The telemetry feed is a Cloud Imperium feature. Crew Link is a fan-made tool and isn't endorsed by Cloud Imperium Games.</p>
+    </section>
+  );
+}

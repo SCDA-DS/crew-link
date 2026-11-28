@@ -103,3 +103,19 @@
 .cl-devlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .cl-devlist li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid var(--ot-line); border-radius: 8px; padding: 8px 10px; }
 .cl-devlist li > div { flex: 1; min-width: 160px; }
+
+.cl-linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--ot-accent); text-decoration: underline; cursor: pointer; }
+.cl-foot { margin: -4px 0 10px; }
+.cl-trust h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--ot-muted); margin: 14px 0 4px; }
+.cl-trust ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.cl-trust code { font-size: 12px; background: var(--ot-panel-2); padding: 1px 5px; border-radius: 4px; }
+.cl-scroll { overflow-x: auto; }
+.cl-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+.cl-table th, .cl-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--ot-line); vertical-align: top; }
+.cl-table thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ot-muted); }
+.cl-table tbody th { white-space: nowrap; }
+.cl-share { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ot-line-2); white-space: nowrap; }
+.cl-share.on { color: #4ade80; border-color: #2f6b4a; }
+.cl-share.off { color: var(--ot-muted); }
+.cl-share.never { color: #ffb3b1; border-color: #6a2b2a; }
+.cl-share.always { color: var(--ot-text); }

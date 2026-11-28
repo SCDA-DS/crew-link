@@ -67,11 +67,15 @@ export function CrewLink({ api, now }: { api: CrewApi | null; now?: number }) {
           <div className="cl-row">
             <Button variant="discord" onClick={() => void p.signIn()}>Sign in with Discord</Button>
             <Button onClick={() => setTab('app')}>Get the app</Button>
+            <button type="button" className="cl-linkbtn" onClick={() => setTab('app')}>What does it read and share?</button>
           </div>
         </div>
       )}
       {tab === 'crew' && p.user && !org && (
         <Note>Pick your org at the top of the page to see its crew. Not in an org yet? Find or create one in the Hub.</Note>
+      )}
+      {tab === 'crew' && p.user && org && (
+        <p className="muted small cl-foot">Everything here comes from each player's Crew Link app, which shares only what they switch on. <button type="button" className="cl-linkbtn" onClick={() => setTab('app')}>What's shared?</button></p>
       )}
       {tab === 'crew' && p.user && org && <CrewScreen key={org.org.id} api={api} orgId={org.org.id} orgName={org.org.name} canManage={canManage} now={now} />}
     </div>

@@ -3,6 +3,7 @@ import { usePlatform } from '@orgtools/auth';
 import { Button, Note } from '@orgtools/ui';
 import type { CrewApi } from './api';
 import { ago, type Device } from './model';
+import { Transparency } from './Transparency';
 
 export const DOWNLOAD_URL = '/download/CrewLink.exe';
 
@@ -35,8 +36,9 @@ export function Devices({ api, now = Date.now() }: { api: CrewApi; now?: number 
           <li>Press <b>Link this PC</b> and approve the code here.</li>
           <li>Spawn in — your crew sees you on this screen.</li>
         </ol>
-        <p className="muted small">The app shows exactly what it sends, with a switch for each kind of data. It never sends your aUEC balance. Source code is in the SC Org Tools repos.</p>
+        <p className="muted small">The app shows exactly what it sends, with a switch for each kind of data. See below for everything it reads and shares.</p>
       </section>
+      <Transparency />
       <section className="cl-panel">
         <h2>Your linked PCs</h2>
         {!p.user && <p className="muted">Sign in to see your PCs.</p>}

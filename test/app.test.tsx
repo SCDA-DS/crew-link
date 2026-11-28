@@ -173,6 +173,10 @@ describe('app & my PCs', () => {
     render(<CrewLink api={api} now={NOW} />);
     await u.click(screen.getByRole('tab', { name: 'App & my PCs' }));
     expect(screen.getByRole('link', { name: /Download CrewLink.exe/ })).toHaveAttribute('href', '/download/CrewLink.exe');
+    const trust = screen.getByRole('region', { name: 'What Crew Link reads and shares' });
+    expect(within(trust).getByRole('row', { name: /aUEC balance/ })).toHaveTextContent('Never sent');
+    expect(within(trust).getByRole('row', { name: /CrimeStat/ })).toHaveTextContent('Off — only if you switch it on');
+    expect(within(trust).getByRole('link', { name: 'github.com/SCDA-DS/crew-link' })).toHaveAttribute('href', 'https://github.com/SCDA-DS/crew-link');
     expect(await screen.findByText('DAVE-PC')).toBeInTheDocument();
     await u.selectOptions(screen.getByRole('combobox', { name: 'DAVE-PC shares with' }), '');
     expect(api.setDeviceOrg).toHaveBeenCalledWith('d1', null);

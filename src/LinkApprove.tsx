@@ -69,7 +69,7 @@ export function LinkApprove({ api, code, onDone }: { api: CrewApi; code: string;
               <option value="">Nobody yet (just me)</option>
             </select>
           </label>
-          <p className="muted small">Your org's members will see what the app shares — you choose exactly what on the app's page, and can pause or unlink at any time.</p>
+          <p className="muted small">Members of that org will see what the app shares: by default your name, vitals, status, location and ship — never your aUEC balance. You can switch any of it off on the app's page, pause, or unlink at any time. <a href="/#app" target="_blank" rel="noreferrer">Full details</a></p>
           <div className="cl-row">
             <Button variant="primary" disabled={busy || info.approved} onClick={() => void approve()}>{busy ? 'Linking…' : 'Approve this PC'}</Button>
             <Button onClick={onDone}>Not me — cancel</Button>
