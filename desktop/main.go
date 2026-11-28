@@ -25,6 +25,7 @@ func main() {
 		return
 	}
 	go app.telemetryLoop(ctx)
+	go app.logLoop(ctx)
 	done := make(chan struct{})
 	go func() { app.sendLoop(ctx); close(done) }()
 	if !*noBrowser {

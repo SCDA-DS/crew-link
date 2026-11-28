@@ -33,6 +33,7 @@ func candidateRoots() []string {
 			continue
 		}
 		add(filepath.Join(drive, "Program Files", "Roberts Space Industries", "StarCitizen"))
+		add(filepath.Join(drive, "Program Files", "StarCitizen"))
 		add(filepath.Join(drive, "Roberts Space Industries", "StarCitizen"))
 		add(filepath.Join(drive, "Games", "Roberts Space Industries", "StarCitizen"))
 		add(filepath.Join(drive, "StarCitizen"))
@@ -70,9 +71,11 @@ func findChannels(override string) []GameChannel {
 }
 
 var (
-	reServerPort = regexp.MustCompile(`Local services server is running on 127\.0\.0\.1:(\d+)`)
+	reServerPort = regexp.MustCompile(`(?:Local services server is running on |GameTelemetryService\]: )127\.0\.0\.1:(\d+)`)
 	reVersion    = regexp.MustCompile(`FileVersion:\s*([0-9.]+)`)
-	reCfgOn      = regexp.MustCompile(`(?i)server\.game\.telemetry\.enabled\s*=\s*(1|true)`)
+	reCfgOn      = regexp.MustCompile(`(?im)^\s*(server\.game\.telemetry\.enabled|grpc\.client\.server\.enabled)\s*=\s*(1|true)`)
+	reCfg50      = regexp.MustCompile(`(?im)^\s*server\.game\.telemetry\.enabled\s*=\s*(1|true)`)
+	reCfg410     = regexp.MustCompile(`(?im)^\s*grpc\.client\.server\.enabled\s*=\s*(1|true)`)
 )
 
 // LogInfo is what Game.log tells us about the telemetry server.
@@ -112,10 +115,12 @@ func userCfgHasTelemetry(dir string) bool {
 	return err == nil && reCfgOn.Match(b)
 }
 
-// enableTelemetry switches the game's local telemetry server on for every installed channel:
-//   - adds `server.game.telemetry.enabled=1` to user.cfg (5.0 and later), keeping everything else in the file
-//   - sets the GRPC_CLIENT_SERVER_ENABLED user environment variable (4.10 LIVE)
+// enableTelemetry switches the game's local telemetry server on for every installed channel by adding to user.cfg
+// (keeping everything else in the file):
+//   - grpc.client.server.enabled=1        (4.10 LIVE)
+//   - server.game.telemetry.enabled=1     (5.0 and later)
 //
+// and, as a fallback for 4.10, the GRPC_CLIENT_SERVER_ENABLED user environment variable.
 // The game and the RSI Launcher must be restarted afterwards.
 func enableTelemetry(chs []GameChannel) ([]string, error) {
 	var done []string
@@ -125,7 +130,14 @@ func enableTelemetry(chs []GameChannel) ([]string, error) {
 		if err != nil && !os.IsNotExist(err) {
 			return done, err
 		}
-		if reCfgOn.Match(b) {
+		var add []string
+		if !reCfg410.Match(b) {
+			add = append(add, "grpc.client.server.enabled=1")
+		}
+		if !reCfg50.Match(b) {
+			add = append(add, "server.game.telemetry.enabled=1")
+		}
+		if len(add) == 0 {
 			done = append(done, fmt.Sprintf("%s: user.cfg already has telemetry on", c.Name))
 			continue
 		}
@@ -133,11 +145,11 @@ func enableTelemetry(chs []GameChannel) ([]string, error) {
 		if text != "" && !strings.HasSuffix(text, "\n") {
 			text += "\r\n"
 		}
-		text += "server.game.telemetry.enabled=1\r\n"
+		text += ";; Crew Link: local telemetry API (127.0.0.1) - remove these lines to turn it off\r\n" + strings.Join(add, "\r\n") + "\r\n"
 		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
-			return done, fmt.Errorf("couldn't write %s: %w (try running Crew Link once as administrator)", p, err)
+			return done, fmt.Errorf("couldn't write %s: %w (Program Files may need Crew Link to be run once as administrator)", p, err)
 		}
-		done = append(done, fmt.Sprintf("%s: added telemetry line to user.cfg", c.Name))
+		done = append(done, fmt.Sprintf("%s: added %s to user.cfg", c.Name, strings.Join(add, " and ")))
 	}
 	if runtime.GOOS == "windows" && os.Getenv("GRPC_CLIENT_SERVER_ENABLED") != "true" {
 		if err := setUserEnv("GRPC_CLIENT_SERVER_ENABLED", "true"); err != nil {

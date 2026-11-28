@@ -43,6 +43,26 @@ type App struct {
 	link       *linkState
 	quit       chan struct{}
 	openURL    func(string)
+	logw       logWatcher
+}
+
+// logLoop keeps the Game.log facts (handle, jurisdiction, armistice) flowing into the tracker.
+func (a *App) logLoop(ctx context.Context) {
+	go a.logw.follow(ctx, func() string {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return newestGameLog(a.chans)
+	})
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			a.tr.SetLogFacts(a.logw.Facts())
+		}
+	}
 }
 
 func newApp(cfg *ConfigStore, supa *Supa) *App {

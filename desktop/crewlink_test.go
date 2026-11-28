@@ -203,13 +203,25 @@ func TestGameLogAndUserCfg(t *testing.T) {
 		t.Fatal(done, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "user.cfg"))
-	if string(b) != "r_displayInfo = 0\r\nserver.game.telemetry.enabled=1\r\n" || !userCfgHasTelemetry(dir) {
+	want := "r_displayInfo = 0\r\n;; Crew Link: local telemetry API (127.0.0.1) - remove these lines to turn it off\r\ngrpc.client.server.enabled=1\r\nserver.game.telemetry.enabled=1\r\n"
+	if string(b) != want || !userCfgHasTelemetry(dir) {
 		t.Fatalf("user.cfg: %q", b)
 	}
-	// running it again doesn't add a second line
+	// running it again doesn't add more lines
 	_, _ = enableTelemetry([]GameChannel{{Name: "LIVE", Dir: dir}})
 	if b2, _ := os.ReadFile(filepath.Join(dir, "user.cfg")); string(b2) != string(b) {
 		t.Fatal("duplicate line")
+	}
+	// a user.cfg that already has both switches (like the one on Dave's PC) is left alone
+	both := ";; Local telemetry API (127.0.0.1:2942) - delete this file to disable\r\n;; 4.10 LIVE switch:\r\ngrpc.client.server.enabled=1\r\n;; 5.0+ switch:\r\nserver.game.telemetry.enabled=1\r\n"
+	_ = os.WriteFile(filepath.Join(dir, "user.cfg"), []byte(both), 0o644)
+	if d, _ := enableTelemetry([]GameChannel{{Name: "LIVE", Dir: dir}}); !strings.Contains(d[0], "already") {
+		t.Fatal(d)
+	}
+	// 4.10 log announces the port differently
+	_ = os.WriteFile(filepath.Join(dir, "Game.log"), []byte("<2026-11-28T03:57:46.851Z> FileVersion: 4.10.201.48085\n<2026-11-28T03:57:56.555Z>    [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:2942 [Insecure]\n"), 0o644)
+	if li := readGameLog(dir); li.Port != 2942 || li.Version != "4.10.201.48085" {
+		t.Fatalf("4.10 log: %+v", li)
 	}
 	// channel detection via override
 	_ = os.MkdirAll(filepath.Join(dir, "Bin64"), 0o755)
@@ -398,5 +410,75 @@ func TestStreamTelemetryOverH2C(t *testing.T) {
 	}
 	if !portOpen(port) {
 		t.Fatal("portOpen")
+	}
+}
+
+func TestGameLogFacts(t *testing.T) {
+	var w logWatcher
+	for _, l := range []string{
+		`<2026-11-28T03:58:09.640Z> [Notice] <Expect Incoming Connection> session=db8a node_id=00000000 nickname="CMDR_Test" playerGEID=1 [Team_Network][Network][Gateway]`,
+		`<2026-11-28T03:59:12.280Z> [Notice] <SHUDEvent_OnNotification> Added notification "Entering Armistice Zone - Combat Prohibited: " [0] to queue.`,
+		`<2026-11-28T03:59:35.460Z> [Notice] <SHUDEvent_OnNotification> Added notification "Entered Rough & Ready Jurisdiction: " [1] to queue.`,
+		`<2026-11-28T03:59:36.320Z> [Notice] <RequestLocationInventory> Player[CMDR_Test] requested inventory for Location[RR_P2_L4]`,
+		`<2026-11-28T04:00:00.000Z> some other line with nickname="Someone_Else" in it`,
+	} {
+		w.apply(l + "\n")
+	}
+	f := w.Facts()
+	if f.Handle != "CMDR_Test" || f.Jurisdiction != "Rough & Ready" || !f.Armistice {
+		t.Fatalf("facts: %+v", f)
+	}
+	w.apply(`<x> [Notice] <SHUDEvent_OnNotification> Added notification "Leaving Armistice Zone - Combat Permitted: " [2]` + "\n")
+	if w.Facts().Armistice {
+		t.Fatal("left armistice")
+	}
+
+	// 4.10 telemetry: actor only. Name and location come from the log.
+	tr := newTracker()
+	tr.Apply(&Frame{HasActor: true, Vitals: &Vitals{Health: &Gauge{Current: 97.8, Max: 100}, HeartRate: 59.9}, State: &ActorState{Locomotion: "seated", SeatName: "RSI_Galaxy_CoPilot_SeatDashboard_9320792", UECBalance: 889189}}, time.Now())
+	tr.SetLogFacts(w.Facts())
+	p := tr.Payload(defaultShare(), time.Now())
+	b, _ := json.Marshal(p)
+	js := string(b)
+	for _, want := range []string{`"player_name":"CMDR_Test"`, `"jurisdiction":"Rough \u0026 Ready"`, `"heart_rate":59.9`, `"locomotion":"seated"`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("missing %s in %s", want, js)
+		}
+	}
+	if strings.Contains(js, "889189") {
+		t.Fatal("balance leaked")
+	}
+}
+
+func TestFollowGameLog(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "Game.log")
+	_ = os.WriteFile(p, []byte(`<a> <Expect Incoming Connection> nickname="CMDR_One" x`+"\n"), 0o644)
+	var w logWatcher
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go w.follow(ctx, func() string { return p })
+	wait := func(cond func(LogFacts) bool) bool {
+		for i := 0; i < 40; i++ {
+			if cond(w.Facts()) {
+				return true
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return false
+	}
+	if !wait(func(f LogFacts) bool { return f.Handle == "CMDR_One" }) {
+		t.Fatal("handle not read")
+	}
+	f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644)
+	_, _ = f.WriteString(`<b> <SHUDEvent_OnNotification> Added notification "Entered Area18 Jurisdiction: " [1]` + "\n")
+	_ = f.Close()
+	if !wait(func(f LogFacts) bool { return f.Jurisdiction == "Area18" }) {
+		t.Fatal("appended line not read")
+	}
+	// game restarts: new, shorter log
+	_ = os.WriteFile(p, []byte(`<c> <Expect Incoming Connection> nickname="CMDR_Two" x`+"\n"), 0o644)
+	if !wait(func(f LogFacts) bool { return f.Handle == "CMDR_Two" && f.Jurisdiction == "" }) {
+		t.Fatalf("restart not noticed: %+v", w.Facts())
 	}
 }

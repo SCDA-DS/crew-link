@@ -84,7 +84,7 @@
     <h2>What you share</h2>
     <p class="muted small">Switch off anything you don't want your org to see. Changes apply straight away.</p>
     <div id="switches"></div>
-    <p class="never"><b>Never sent:</b> your aUEC balance, chat, keystrokes, other players' names, or anything from game memory. Crew Link only reads the game's own telemetry feed.</p>
+    <p class="never"><b>Never sent:</b> your aUEC balance, chat, keystrokes, other players' names, or anything from game memory. Crew Link reads the game's own telemetry feed, plus three facts from Game.log (your handle, the jurisdiction you entered, armistice on/off) because 4.10's telemetry doesn't include them.</p>
   </section>
 
   <section class="wide">
@@ -150,7 +150,7 @@ function renderGame(s) {
   if (s.conn !== 'connected') {
     h += `<details id="tele" ${wasOpen ? 'open' : ''}><summary>Turn on the game's telemetry (one time)</summary>
       <ol class="steps"><li>Close Star Citizen <b>and</b> the RSI Launcher.</li>
-      <li>Press the button. It adds <code>server.game.telemetry.enabled=1</code> to user.cfg in each install, and sets <code>GRPC_CLIENT_SERVER_ENABLED=true</code> for your Windows account (needed on 4.10 LIVE).</li>
+      <li>Press the button. It adds two lines to <code>user.cfg</code> in each install — <code>grpc.client.server.enabled=1</code> (4.10 LIVE) and <code>server.game.telemetry.enabled=1</code> (5.0+) — and sets <code>GRPC_CLIENT_SERVER_ENABLED=true</code> for your Windows account as a backup. Remove those lines to turn it off again.</li>
       <li>Start the launcher, then the game, and spawn your character.</li></ol>
       <div class="row" style="margin-top:8px"><button class="primary" onclick="run(async()=>{const r=await api('/api/enable-telemetry');msg=(r.done||[]).join(' · ')})">Turn on telemetry</button></div>
       <p class="muted small" style="margin-top:8px">Game somewhere else? Paste its folder (the one with LIVE in it):</p>

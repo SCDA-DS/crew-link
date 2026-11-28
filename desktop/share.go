@@ -46,6 +46,14 @@ type Tracker struct {
 	frames       uint64
 	pending      []Event
 	recent       []Event // for the local page
+	logFacts     LogFacts
+}
+
+// SetLogFacts gives the tracker the Game.log fallbacks (4.10 telemetry has no name or location).
+func (t *Tracker) SetLogFacts(f LogFacts) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.logFacts = f
 }
 
 func newTracker() *Tracker { return &Tracker{life: "alive"} }
@@ -63,10 +71,13 @@ func (t *Tracker) addEvent(kind string, detail map[string]any, now time.Time) {
 }
 
 func (t *Tracker) where() map[string]any {
-	if t.state == nil || len(t.state.Location) == 0 {
-		return nil
+	if t.state != nil && len(t.state.Location) > 0 {
+		return map[string]any{"location": t.state.Location[len(t.state.Location)-1]}
 	}
-	return map[string]any{"location": t.state.Location[len(t.state.Location)-1]}
+	if t.logFacts.Jurisdiction != "" {
+		return map[string]any{"location": t.logFacts.Jurisdiction}
+	}
+	return nil
 }
 
 // Apply merges one frame. The game sends partial frames, so missing sections keep their last value —
@@ -148,6 +159,8 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 	p := map[string]any{"v": 1, "game_state": t.gameState}
 	if t.state != nil && t.state.PlayerName != "" {
 		p["player_name"] = t.state.PlayerName
+	} else if t.logFacts.Handle != "" {
+		p["player_name"] = t.logFacts.Handle
 	}
 	if s.Status {
 		p["life"] = t.life
@@ -179,8 +192,17 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 		v["intoxication"] = t.vitals.Intoxication
 		p["vitals"] = v
 	}
-	if s.Location && t.state != nil {
-		p["location"] = map[string]any{"path": t.state.Location, "jurisdiction": t.state.Jurisdiction, "armistice": t.state.Armistice}
+	if s.Location {
+		if t.state != nil && len(t.state.Location) > 0 {
+			p["location"] = map[string]any{"path": t.state.Location, "jurisdiction": t.state.Jurisdiction, "armistice": t.state.Armistice}
+		} else if t.logFacts.Jurisdiction != "" || t.logFacts.Armistice {
+			// 4.10: only the jurisdiction you last entered and armistice, from Game.log
+			loc := map[string]any{"jurisdiction": t.logFacts.Jurisdiction, "armistice": t.logFacts.Armistice}
+			if t.logFacts.Jurisdiction != "" {
+				loc["path"] = []string{t.logFacts.Jurisdiction}
+			}
+			p["location"] = loc
+		}
 	}
 	if s.Ship && t.vehicle != nil {
 		sh := map[string]any{"name": t.vehicle.Name, "manufacturer": t.vehicle.Manufacturer, "type": t.vehicle.Type}
@@ -242,5 +264,6 @@ func (t *Tracker) Snapshot() (frames uint64, last time.Time, recent []Event, loc
 		local["vehicle"] = t.vehicle
 	}
 	local["game_state"] = t.gameState
+	local["from_game_log"] = t.logFacts
 	return t.frames, t.lastFrame, append([]Event(nil), t.recent...), local
 }
