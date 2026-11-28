@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { condition, groupByShip, groupBySquad, sortCrew, visibleRows, type LiveRow } from '../src/model';
+import { condition, groupByShip, groupBySquad, seatLabel, sortCrew, visibleRows, type LiveRow } from '../src/model';
 
 const NOW = new Date('2026-11-28T10:00:00Z').getTime();
 const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
@@ -27,5 +27,13 @@ describe('condition', () => {
     expect(groupByShip(rows).map((g) => [g.label, g.rows.length])).toEqual([['Cutlass Red', 2], ['Not in a ship', 1]]);
     const squads = [{ id: 's1', org_id: 'o', name: 'Medics', color: '#ff6b8a', members: ['b'], sort: 0 }];
     expect(groupBySquad(rows, squads).map((g) => [g.label, g.rows.map((r) => r.user_id)])).toEqual([['Medics', ['b']], ['Not in a squad', ['a', 'c']]]);
+  });
+});
+
+describe('seat names', () => {
+  it('turns raw seat names into ship and seat', () => {
+    expect(seatLabel('RSI_Galaxy_CoPilot_SeatDashboard_932079265829')).toEqual({ ship: 'RSI Galaxy', seat: 'Co-pilot' });
+    expect(seatLabel('DRAK_Cutlass_Black_Pilot_Seat_12345678')).toEqual({ ship: 'DRAK Cutlass Black', seat: 'Pilot' });
+    expect(seatLabel(undefined)).toBeNull();
   });
 });

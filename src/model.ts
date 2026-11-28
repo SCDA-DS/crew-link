@@ -120,3 +120,18 @@ export function ago(sec: number) {
 export const EVENT_LABEL: Record<string, string> = {
   spawn: 'Spawned', respawn: 'Respawned', downed: 'Downed', dead: 'Died', enter_seat: 'Took a seat', leave_seat: 'Left a seat', need_medic: 'Called for a medic', ok: 'Said they’re OK',
 };
+
+/**
+ * Seat names come raw from the game, e.g. "RSI_Galaxy_CoPilot_SeatDashboard_932079265829".
+ * On 4.10 that's the only hint of which ship someone is in, so make it readable: "RSI Galaxy · Co-pilot".
+ */
+export function seatLabel(raw?: string): { ship: string; seat: string } | null {
+  if (!raw) return null;
+  const parts = raw.replace(/_\d{6,}$/, '').split('_').filter((p) => !/^(Seat|SeatDashboard|Dashboard|Seat\d*|Controller)$/i.test(p));
+  if (parts.length === 0) return null;
+  const roleIdx = parts.findIndex((p) => /^(pilot|copilot|co-pilot|gunner|turret|engineer|crew|passenger|bed|jump)/i.test(p));
+  const ship = (roleIdx > 0 ? parts.slice(0, roleIdx) : parts.slice(0, 2)).join(' ');
+  const rolePart = roleIdx >= 0 ? parts.slice(roleIdx).join(' ') : parts.slice(2).join(' ');
+  const seat = rolePart.replace(/^CoPilot/i, 'Co-pilot').replace(/([a-z])([A-Z])/g, '$1 $2');
+  return { ship, seat: seat ? seat[0].toUpperCase() + seat.slice(1).toLowerCase() : '' };
+}

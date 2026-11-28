@@ -1,4 +1,4 @@
-import { CONDITION_LABEL, EVENT_LABEL, ago, ageSec, condition, whereText, type CrewEvent, type LiveRow } from './model';
+import { CONDITION_LABEL, EVENT_LABEL, ago, ageSec, condition, seatLabel, whereText, type CrewEvent, type LiveRow } from './model';
 import { Heartbeat } from './Heartbeat';
 
 function Bar({ label, pct, tone }: { label: string; pct: number | null | undefined; tone?: string }) {
@@ -23,6 +23,7 @@ export function MemberCard({ row, name, now, open, onToggle, events, squadColor 
   const v = s.vitals;
   const hp = v?.health_pct;
   const where = whereText(s);
+  const seat = seatLabel(s.seat);
   const mine = events.filter((e) => e.user_id === row.user_id).slice(0, 8);
   return (
     <article className={`cl-card ${c}${open ? ' open' : ''}`} style={squadColor ? { borderTopColor: squadColor } : undefined} data-testid={`card-${name}`}>
@@ -39,6 +40,9 @@ export function MemberCard({ row, name, now, open, onToggle, events, squadColor 
           <span className="cl-bpm"><b>{v?.heart_rate ? Math.round(v.heart_rate) : '—'}</b> bpm</span>
         </div>
         <Bar label="Health" pct={hp} tone={hp != null && hp < 25 ? 'bad' : hp != null && hp < 60 ? 'warn' : 'good'} />
+        {!s.ship?.name && seat?.ship && s.locomotion === 'seated' && (
+          <div className="cl-ship"><span>🚀 {seat.ship}{seat.seat ? ` · ${seat.seat}` : ''}</span></div>
+        )}
         {s.ship?.name && (
           <div className="cl-ship">
             <span>🚀 {s.ship.name}{s.crew_role ? ` · ${nice(s.crew_role)}` : ''}</span>
@@ -59,7 +63,7 @@ export function MemberCard({ row, name, now, open, onToggle, events, squadColor 
             {v?.thirst_pct != null && <div><dt>Water</dt><dd>{Math.round(v.thirst_pct)}%</dd></div>}
             {v?.health != null && <div><dt>Health</dt><dd>{Math.round(v.health)} / {Math.round(v.health_max ?? 100)}</dd></div>}
             {s.locomotion && <div><dt>On</dt><dd>{nice(s.locomotion)}</dd></div>}
-            {s.seat && <div><dt>Seat</dt><dd>{s.seat}</dd></div>}
+            {s.seat && <div><dt>Seat</dt><dd>{seat ? [seat.ship, seat.seat].filter(Boolean).join(' · ') : s.seat}</dd></div>}
             {s.operator_mode && s.operator_mode !== 'inactive' && <div><dt>Mode</dt><dd>{nice(s.operator_mode)}</dd></div>}
             {s.ship?.quantum?.state && <div><dt>Quantum</dt><dd>{nice(s.ship.quantum.state)}{s.ship.quantum.destination ? ` → ${s.ship.quantum.destination}` : ''}{s.ship.quantum.eta_seconds ? ` (${Math.round(s.ship.quantum.eta_seconds)}s)` : ''}</dd></div>}
             {s.location?.path?.length ? <div className="wide"><dt>Location</dt><dd>{s.location.path.join(' › ')}{s.location.armistice ? ' · armistice' : ''}</dd></div> : null}
