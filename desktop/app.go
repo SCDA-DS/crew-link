@@ -1,0 +1,317 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+const version = "0.1.0"
+
+type linkState struct {
+	Code    string    `json:"code"`
+	Expires time.Time `json:"expires"`
+	State   string    `json:"state"` // pending, expired, error
+	Error   string    `json:"error,omitempty"`
+	token   string
+	cancel  context.CancelFunc
+}
+
+type App struct {
+	cfg  *ConfigStore
+	supa *Supa
+	tr   *Tracker
+	web  string // Crew Link web tool, for the link page
+
+	mu         sync.Mutex
+	conn       string // searching, no_game, telemetry_off, waiting, connected
+	connErr    string
+	port       int
+	chans      []GameChannel
+	logInfo    LogInfo
+	logChannel string
+	lastSent   map[string]any
+	lastSentAt time.Time
+	sendErr    string
+	sends      uint64
+	online     bool // we have live status on the server
+	link       *linkState
+	quit       chan struct{}
+	openURL    func(string)
+}
+
+func newApp(cfg *ConfigStore, supa *Supa) *App {
+	return &App{cfg: cfg, supa: supa, tr: newTracker(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
+}
+
+func (a *App) set(fn func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	fn()
+}
+
+// refreshGame finds installed channels and reads their newest Game.log.
+func (a *App) refreshGame() {
+	chs := findChannels(a.cfg.Get().GameDir)
+	var best LogInfo
+	var bestName string
+	var bestTime time.Time
+	for _, c := range chs {
+		st, err := os.Stat(filepath.Join(c.Dir, "Game.log"))
+		if err != nil || !st.ModTime().After(bestTime) {
+			continue
+		}
+		bestTime, bestName, best = st.ModTime(), c.Name, readGameLog(c.Dir)
+	}
+	a.set(func() { a.chans, a.logInfo, a.logChannel = chs, best, bestName })
+}
+
+func (a *App) portsToTry() []int {
+	a.mu.Lock()
+	logPort := a.logInfo.Port
+	a.mu.Unlock()
+	seen := map[int]bool{}
+	var out []int
+	for _, p := range []int{a.cfg.Get().Port, logPort, 2942, 50051} {
+		if p > 0 && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// telemetryLoop keeps a stream open to the game whenever it's running.
+func (a *App) telemetryLoop(ctx context.Context) {
+	client := newH2CClient()
+	lastScan := time.Time{}
+	for ctx.Err() == nil {
+		if time.Since(lastScan) > 20*time.Second {
+			a.refreshGame()
+			lastScan = time.Now()
+		}
+		port := 0
+		for _, p := range a.portsToTry() {
+			if portOpen(p) {
+				port = p
+				break
+			}
+		}
+		if port == 0 {
+			a.set(func() {
+				a.port = 0
+				switch {
+				case len(a.chans) == 0 && a.cfg.Get().GameDir == "":
+					a.conn = "no_game"
+				case gameRunning():
+					a.conn = "telemetry_off"
+				default:
+					a.conn = "searching"
+				}
+			})
+			sleep(ctx, 3*time.Second)
+			continue
+		}
+		a.set(func() { a.port, a.conn, a.connErr = port, "waiting", "" })
+		err := streamTelemetry(ctx, client, port, func(msg []byte) {
+			fr, err := decodeFrame(msg)
+			if err != nil {
+				return
+			}
+			a.tr.Apply(fr, time.Now())
+			a.set(func() { a.conn = "connected" })
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		a.set(func() {
+			a.conn = "waiting"
+			if err != nil && !errors.Is(err, context.Canceled) {
+				a.connErr = err.Error()
+			}
+		})
+		sleep(ctx, 2*time.Second)
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+// sendLoop reports about once a second while you're in game, linked and not paused.
+func (a *App) sendLoop(ctx context.Context) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	var lastJSON string
+	for {
+		select {
+		case <-ctx.Done():
+			a.goOffline()
+			return
+		case <-t.C:
+		}
+		cfg := a.cfg.Get()
+		_, lastFrame, _, _ := a.tr.Snapshot()
+		live := !lastFrame.IsZero() && time.Since(lastFrame) < 10*time.Second
+		payload := a.tr.Payload(cfg.Share, time.Now())
+		a.set(func() { a.lastSent = payload })
+		if cfg.Token == "" || cfg.Paused || !live {
+			if a.isOnline() && (cfg.Token == "" || cfg.Paused || time.Since(lastFrame) > 20*time.Second) {
+				a.goOffline()
+			}
+			a.tr.TakeEvents(cfg.Share) // don't send stale events later
+			continue
+		}
+		events := a.tr.TakeEvents(cfg.Share)
+		b, _ := json.Marshal(payload)
+		if string(b) == lastJSON && len(events) == 0 && time.Since(a.sentAt()) < 10*time.Second {
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		res, err := a.supa.Report(cctx, cfg.Token, payload, events)
+		cancel()
+		if errors.Is(err, ErrUnlinked) {
+			_ = a.cfg.Update(func(c *Config) { c.Token, c.LinkedTo, c.ShareOrg = "", "", "" })
+			a.set(func() { a.sendErr, a.online = "This PC was unlinked from Crew Link. Link it again to share.", false })
+			continue
+		}
+		if err != nil {
+			a.set(func() { a.sendErr = err.Error() })
+			continue
+		}
+		lastJSON = string(b)
+		if res.LinkedTo != cfg.LinkedTo || res.ShareOrgName != cfg.ShareOrg {
+			_ = a.cfg.Update(func(c *Config) { c.LinkedTo, c.ShareOrg = res.LinkedTo, res.ShareOrgName })
+		}
+		a.set(func() { a.sendErr, a.lastSentAt, a.online = "", time.Now(), true; a.sends++ })
+	}
+}
+
+func (a *App) sentAt() time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lastSentAt
+}
+
+func (a *App) isOnline() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.online
+}
+
+func (a *App) goOffline() {
+	tok := a.cfg.Get().Token
+	if tok == "" || !a.isOnline() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.supa.GoOffline(ctx, tok); err == nil {
+		a.set(func() { a.online = false })
+	}
+}
+
+// StartLink registers a fresh code and token, opens the approval page and waits for the player to approve.
+func (a *App) StartLink() (*linkState, error) {
+	a.CancelLink()
+	code, token := newLinkCode(), newToken()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	if err := a.supa.StartLink(ctx, code, token, a.cfg.Get().DeviceName); err != nil {
+		cancel()
+		return nil, err
+	}
+	ls := &linkState{Code: code, Expires: time.Now().Add(15 * time.Minute), State: "pending", token: token, cancel: cancel}
+	a.set(func() { a.link = ls })
+	a.openURL(a.web + "/#link=" + code)
+	go func() {
+		defer cancel()
+		for {
+			sleep(ctx, 2*time.Second)
+			if ctx.Err() != nil {
+				a.set(func() {
+					if a.link == ls && ls.State == "pending" {
+						ls.State = "expired"
+					}
+				})
+				return
+			}
+			res, err := a.supa.PollLink(ctx, code, token)
+			if err != nil {
+				continue
+			}
+			switch res.State {
+			case "approved":
+				_ = a.cfg.Update(func(c *Config) { c.Token, c.LinkedTo, c.ShareOrg = token, res.DisplayName, res.ShareOrgName })
+				a.set(func() {
+					if a.link == ls {
+						a.link = nil
+					}
+					a.sendErr = ""
+				})
+				return
+			case "expired":
+				a.set(func() { ls.State = "expired" })
+				return
+			}
+		}
+	}()
+	return ls, nil
+}
+
+func (a *App) CancelLink() {
+	a.mu.Lock()
+	ls := a.link
+	a.link = nil
+	a.mu.Unlock()
+	if ls != nil && ls.cancel != nil {
+		ls.cancel()
+	}
+}
+
+func (a *App) Unlink() {
+	a.goOffline()
+	_ = a.cfg.Update(func(c *Config) { c.Token, c.LinkedTo, c.ShareOrg = "", "", "" })
+}
+
+// State is everything the local page shows.
+func (a *App) State() map[string]any {
+	frames, last, recent, local := a.tr.Snapshot()
+	cfg := a.cfg.Get()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	chs := append([]GameChannel(nil), a.chans...)
+	sort.Slice(chs, func(i, j int) bool { return chs[i].Name < chs[j].Name })
+	cfgOn := map[string]bool{}
+	for _, c := range chs {
+		cfgOn[c.Name] = userCfgHasTelemetry(c.Dir)
+	}
+	ev := make([]map[string]any, 0, len(recent))
+	for _, e := range recent {
+		ev = append(ev, map[string]any{"kind": e.Kind, "detail": e.Detail, "at": e.At.Format(time.RFC3339)})
+	}
+	var lastAgo any
+	if !last.IsZero() {
+		lastAgo = time.Since(last).Seconds()
+	}
+	var sentAgo any
+	if !a.lastSentAt.IsZero() {
+		sentAgo = time.Since(a.lastSentAt).Seconds()
+	}
+	return map[string]any{
+		"version": version, "conn": a.conn, "conn_error": a.connErr, "port": a.port,
+		"channels": chs, "user_cfg_on": cfgOn, "game_log": a.logInfo, "game_log_channel": a.logChannel,
+		"env_var_on": os.Getenv("GRPC_CLIENT_SERVER_ENABLED") == "true",
+		"frames":     frames, "last_frame_ago": lastAgo, "read": local,
+		"payload": a.lastSent, "sent_ago": sentAgo, "sends": a.sends, "send_error": a.sendErr,
+		"linked": cfg.Token != "", "linked_to": cfg.LinkedTo, "share_org": cfg.ShareOrg, "device_name": cfg.DeviceName,
+		"share": cfg.Share, "paused": cfg.Paused, "game_dir": cfg.GameDir, "link": a.link, "events": ev, "web": a.web,
+	}
+}

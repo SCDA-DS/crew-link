@@ -1,0 +1,130 @@
+package main
+
+// The local Crew Link page (http://127.0.0.1:47911). It only listens on this PC, and every change needs the
+// X-CrewLink header, which other websites can't send to it.
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const uiAddr = "127.0.0.1:47911"
+
+//go:embed ui/index.html
+var indexHTML []byte
+
+func (a *App) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'")
+		_, _ = w.Write(indexHTML)
+	})
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.State()) })
+
+	post := func(path string, fn func(r *http.Request) (any, error)) {
+		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-CrewLink") != "1" || !localOrigin(r) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			out, err := fn(r)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				writeJSON(w, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, out)
+		})
+	}
+	post("/api/share", func(r *http.Request) (any, error) {
+		var s ShareGroups
+		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+			return nil, err
+		}
+		return nil, a.cfg.Update(func(c *Config) { c.Share = s })
+	})
+	post("/api/pause", func(r *http.Request) (any, error) {
+		var b struct{ Paused bool }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		return nil, a.cfg.Update(func(c *Config) { c.Paused = b.Paused })
+	})
+	post("/api/medic", func(r *http.Request) (any, error) {
+		var b struct{ On bool }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		a.tr.SetMedic(b.On, time.Now())
+		return nil, nil
+	})
+	post("/api/link/start", func(r *http.Request) (any, error) { return a.StartLink() })
+	post("/api/link/cancel", func(r *http.Request) (any, error) { a.CancelLink(); return nil, nil })
+	post("/api/unlink", func(r *http.Request) (any, error) { a.Unlink(); return nil, nil })
+	post("/api/device-name", func(r *http.Request) (any, error) {
+		var b struct{ Name string }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		n := strings.TrimSpace(b.Name)
+		if len(n) > 60 {
+			n = n[:60]
+		}
+		return nil, a.cfg.Update(func(c *Config) { c.DeviceName = n })
+	})
+	post("/api/game-dir", func(r *http.Request) (any, error) {
+		var b struct{ Dir string }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		err := a.cfg.Update(func(c *Config) { c.GameDir = strings.TrimSpace(b.Dir) })
+		a.refreshGame()
+		return nil, err
+	})
+	post("/api/enable-telemetry", func(r *http.Request) (any, error) {
+		a.refreshGame()
+		a.mu.Lock()
+		chs := append([]GameChannel(nil), a.chans...)
+		a.mu.Unlock()
+		done, err := enableTelemetry(chs)
+		return map[string]any{"done": done}, err
+	})
+	post("/api/open-web", func(r *http.Request) (any, error) { a.openURL(a.web); return nil, nil })
+	post("/api/quit", func(r *http.Request) (any, error) {
+		go func() { time.Sleep(200 * time.Millisecond); close(a.quit) }()
+		return nil, nil
+	})
+	return mux
+}
+
+func localOrigin(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	return o == "" || o == "http://"+uiAddr || o == "http://localhost:47911"
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// serveUI starts the local page. If another Crew Link is already running, it returns false.
+func (a *App) serveUI(ctx context.Context) (bool, error) {
+	ln, err := net.Listen("tcp", uiAddr)
+	if err != nil {
+		return false, nil
+	}
+	srv := &http.Server{Handler: a.handler(), ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		<-ctx.Done()
+		_ = srv.Close()
+	}()
+	go func() { _ = srv.Serve(ln) }()
+	return true, nil
+}

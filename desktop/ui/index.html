@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Crew Link</title>
+<style>
+  :root { --bg:#0b1118; --panel:#111a24; --panel2:#16222f; --line:#1f2d3b; --line2:#2a3b4d; --text:#d9e4ee; --muted:#8195a8; --accent:#3fd0c9; --gold:#e8c35a; --red:#ff6b6b; --green:#4ade80; --amber:#f5b041; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:2; }
+  header h1 { margin:0; font-size:20px; letter-spacing:.06em; text-transform:uppercase; }
+  header .ver { color:var(--muted); font-size:12px; }
+  header .sp { flex:1; }
+  main { max-width:1100px; margin:0 auto; padding:18px 20px 40px; display:grid; gap:14px; grid-template-columns: 1fr 1fr; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--gold); }
+  p { margin:6px 0; }
+  .muted { color:var(--muted); }
+  .small { font-size:12px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  button { font:inherit; font-weight:600; color:var(--text); background:var(--panel2); border:1px solid var(--line2); border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:#123b3a; border-color:var(--accent); color:#c8fffb; }
+  button.danger { border-color:#6a2b2a; color:#ffb3b1; }
+  button.medic { background:#3a1414; border-color:var(--red); color:#ffd0d0; font-size:15px; padding:10px 16px; }
+  button.ok { background:#12301f; border-color:var(--green); color:#c9f7d9; font-size:15px; padding:10px 16px; }
+  input[type=text] { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:8px; padding:7px 10px; min-width:0; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; border:1px solid var(--line2); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .pill.good { border-color:#2f6b4a; color:var(--green); } .pill.good .dot { background:var(--green); box-shadow:0 0 8px var(--green); }
+  .pill.warn { border-color:#6b5a2f; color:var(--amber); } .pill.warn .dot { background:var(--amber); }
+  .pill.bad { border-color:#6a2b2a; color:var(--red); } .pill.bad .dot { background:var(--red); }
+  .switch { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line); }
+  .switch:last-child { border-bottom:0; }
+  .switch input { margin-top:3px; width:16px; height:16px; accent-color: var(--accent); }
+  .switch b { display:block; }
+  pre { margin:0; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:340px; overflow:auto; font:12px/1.4 ui-monospace, Consolas, monospace; color:#b9d3e6; white-space:pre-wrap; word-break:break-word; }
+  .code { font:700 28px/1 ui-monospace, Consolas, monospace; letter-spacing:.2em; color:var(--gold); background:var(--bg); border:1px dashed var(--gold); border-radius:10px; padding:10px 16px; display:inline-block; }
+  .vit { display:grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap:8px; margin-top:8px; }
+  .vit div { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .vit small { display:block; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+  .vit strong { font-size:18px; }
+  ol.steps { margin:6px 0 0 18px; padding:0; } ol.steps li { margin:4px 0; }
+  .events { list-style:none; margin:0; padding:0; font-size:13px; }
+  .events li { padding:4px 0; border-bottom:1px dashed var(--line); }
+  .err { color:var(--red); font-size:13px; }
+  details summary { cursor:pointer; color:var(--muted); margin:6px 0; }
+  .never { border-left:3px solid var(--gold); padding:6px 10px; background:#1a1710; border-radius:6px; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Crew Link</h1><span class="ver" id="ver"></span>
+  <span class="sp"></span>
+  <span id="gamePill" class="pill"><span class="dot"></span><span>…</span></span>
+  <span id="sharePill" class="pill"><span class="dot"></span><span>…</span></span>
+  <button onclick="if(confirm('Close Crew Link? You will drop off the crew screen.'))api('/api/quit').then(()=>document.body.innerHTML='<p style=&quot;padding:40px&quot;>Crew Link has closed. You can close this tab.</p>')">Quit</button>
+</header>
+<main>
+  <section>
+    <h2>Game</h2>
+    <div id="game"></div>
+  </section>
+
+  <section>
+    <h2>Your account</h2>
+    <div id="account"></div>
+  </section>
+
+  <section>
+    <h2>Medic</h2>
+    <p class="muted small">Let your crew know you need help. Clears itself when you respawn.</p>
+    <div class="row">
+      <button class="medic" onclick="api('/api/medic',{On:true})">✚ Need medic</button>
+      <button class="ok" onclick="api('/api/medic',{On:false})">✓ I'm OK</button>
+    </div>
+    <div id="vitals"></div>
+  </section>
+
+  <section>
+    <h2>What you share</h2>
+    <p class="muted small">Switch off anything you don't want your org to see. Changes apply straight away.</p>
+    <div id="switches"></div>
+    <p class="never"><b>Never sent:</b> your aUEC balance, chat, keystrokes, other players' names, or anything from game memory. Crew Link only reads the game's own telemetry feed.</p>
+  </section>
+
+  <section class="wide">
+    <h2>Exactly what is sent</h2>
+    <p class="muted small" id="sentInfo"></p>
+    <pre id="payload">Nothing yet.</pre>
+    <details>
+      <summary>What the game's telemetry gives Crew Link (stays on this PC unless shown above)</summary>
+      <pre id="read">Nothing yet.</pre>
+    </details>
+  </section>
+
+  <section class="wide">
+    <h2>Recent events</h2>
+    <ul class="events" id="events"></ul>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let S = null, msg = '', busy = false;
+
+async function api(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'X-CrewLink': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((j && j.error) || 'Something went wrong');
+  refresh();
+  return j;
+}
+async function run(fn) { if (busy) return; busy = true; msg = ''; try { await fn(); } catch (e) { msg = e.message; } busy = false; refresh(); }
+
+const GROUPS = [
+  ['vitals', 'Vitals', 'Health, heart rate, oxygen, body temperature, hunger and thirst.'],
+  ['status', 'Status', 'Alive, downed or dead, Need medic, on foot or seated, crew role and seat. Also sends spawn / downed / death events.'],
+  ['location', 'Location', 'Planet, moon, station or zone you are in, and whether it is an armistice zone.'],
+  ['ship', 'Ship', "The ship you're seated in, its hull and shields, and quantum travel."],
+  ['environment', 'Environment', 'Outside temperature, radiation and breathable air.'],
+  ['contract', 'Tracked contract', 'Title and current objective of the contract you are tracking.'],
+  ['crimestat', 'CrimeStat', 'Your current CrimeStat level.'],
+];
+
+function pill(el, cls, text) { el.className = 'pill ' + cls; el.lastElementChild.textContent = text; }
+
+function renderGame(s) {
+  const g = $('game'); const L = s.game_log || {};
+  const chs = (s.channels || []).map((c) => `${esc(c.name)}${s.user_cfg_on[c.name] ? ' ✓' : ''}`).join(', ');
+  let h = '';
+  if (s.conn === 'connected') {
+    h += `<p><span class="pill good"><span class="dot"></span>Connected to the game</span> <span class="muted small">port ${s.port} · ${s.frames} frames</span></p>`;
+  } else if (s.conn === 'waiting') {
+    h += `<p><span class="pill warn"><span class="dot"></span>Telemetry is on — waiting for your character to spawn</span></p>`;
+    if (s.conn_error) h += `<p class="muted small">${esc(s.conn_error)}</p>`;
+  } else if (s.conn === 'telemetry_off') {
+    h += `<p><span class="pill bad"><span class="dot"></span>The game is running but its telemetry is switched off</span></p>`;
+  } else if (s.conn === 'no_game') {
+    h += `<p><span class="pill bad"><span class="dot"></span>Couldn't find Star Citizen</span></p>`;
+  } else {
+    h += `<p><span class="pill"><span class="dot"></span>Waiting for Star Citizen to start</span></p>`;
+  }
+  h += `<p class="muted small">Installs found: ${chs || 'none'}${L.version ? ` · last Game.log: ${esc(s.game_log_channel)} ${esc(L.version)}` : ''}</p>`;
+  const wasOpen = $('tele') ? $('tele').open : (s.conn === 'telemetry_off' || s.conn === 'no_game');
+  if (s.conn !== 'connected') {
+    h += `<details id="tele" ${wasOpen ? 'open' : ''}><summary>Turn on the game's telemetry (one time)</summary>
+      <ol class="steps"><li>Close Star Citizen <b>and</b> the RSI Launcher.</li>
+      <li>Press the button. It adds <code>server.game.telemetry.enabled=1</code> to user.cfg in each install, and sets <code>GRPC_CLIENT_SERVER_ENABLED=true</code> for your Windows account (needed on 4.10 LIVE).</li>
+      <li>Start the launcher, then the game, and spawn your character.</li></ol>
+      <div class="row" style="margin-top:8px"><button class="primary" onclick="run(async()=>{const r=await api('/api/enable-telemetry');msg=(r.done||[]).join(' · ')})">Turn on telemetry</button></div>
+      <p class="muted small" style="margin-top:8px">Game somewhere else? Paste its folder (the one with LIVE in it):</p>
+      <div class="row"><input type="text" id="dir" placeholder="D:\\Games\\StarCitizen" value="${esc(s.game_dir)}" style="flex:1">
+      <button onclick="run(()=>api('/api/game-dir',{Dir:$('dir').value}))">Save</button></div></details>`;
+  }
+  if (msg) h += `<p class="err">${esc(msg)}</p>`;
+  g.innerHTML = h;
+}
+
+function renderAccount(s) {
+  const a = $('account'); let h = '';
+  if (s.link && s.link.state === 'pending') {
+    h += `<p>Approve this PC on the Crew Link page that just opened (sign in with Discord). Your code:</p>
+      <p><span class="code">${esc(s.link.code.slice(0, 4))}-${esc(s.link.code.slice(4))}</span></p>
+      <div class="row"><button onclick="run(()=>api('/api/open-web'))">Open Crew Link</button><button onclick="run(()=>api('/api/link/cancel'))">Cancel</button></div>
+      <p class="muted small">The page shows this code too; check it matches. It expires in 15 minutes.</p>`;
+  } else if (s.linked) {
+    h += `<p>Linked to <b>${esc(s.linked_to || 'your account')}</b>${s.share_org ? `, sharing with <b>${esc(s.share_org)}</b>` : ' — <span class="muted">not sharing with an org yet (choose one on the Crew Link page)</span>'}.</p>
+      <div class="row"><button class="${s.paused ? 'primary' : ''}" onclick="run(()=>api('/api/pause',{Paused:${!s.paused}}))">${s.paused ? '▶ Resume sharing' : '⏸ Pause sharing'}</button>
+      <button onclick="run(()=>api('/api/open-web'))">Open Crew Link</button>
+      <button class="danger" onclick="if(confirm('Unlink this PC? You will stop sharing until you link it again.'))run(()=>api('/api/unlink'))">Unlink this PC</button></div>`;
+  } else {
+    if (s.link && s.link.state === 'expired') h += `<p class="err">That code expired — start again.</p>`;
+    h += `<p>Link this PC to your SC Org Tools account (Discord sign-in) so your crew can see you.</p>
+      <div class="row"><input type="text" id="devname" value="${esc(s.device_name)}" aria-label="Name for this PC" style="flex:1">
+      <button class="primary" onclick="run(async()=>{await api('/api/device-name',{Name:$('devname').value});await api('/api/link/start')})">Link this PC</button></div>
+      <p class="muted small">You approve it once in your browser. No password is entered here.</p>`;
+  }
+  if (s.send_error) h += `<p class="err">${esc(s.send_error)}</p>`;
+  a.innerHTML = h;
+}
+
+function renderSwitches(s) {
+  const box = $('switches');
+  if (box.dataset.ready) { for (const [k] of GROUPS) $('sw-' + k).checked = !!s.share[k]; return; }
+  box.innerHTML = GROUPS.map(([k, t, d]) => `<label class="switch"><input type="checkbox" id="sw-${k}"><span><b>${t}</b><span class="muted small">${d}</span></span></label>`).join('');
+  for (const [k] of GROUPS) {
+    const el = $('sw-' + k); el.checked = !!s.share[k];
+    el.onchange = () => { const next = { ...S.share, [k]: el.checked }; run(() => api('/api/share', next)); };
+  }
+  box.dataset.ready = '1';
+}
+
+function renderVitals(s) {
+  const v = (s.read && s.read.vitals) || null;
+  if (!v) { $('vitals').innerHTML = '<p class="muted small" style="margin-top:10px">Vitals show here once you spawn.</p>'; return; }
+  const g = (x) => (x && x.max ? Math.round((x.current / x.max) * 100) + '%' : '—');
+  $('vitals').innerHTML = `<div class="vit">
+    <div><small>Health</small><strong>${g(v.health)}</strong></div>
+    <div><small>Heart rate</small><strong>${Math.round(v.heart_rate || 0)} bpm</strong></div>
+    <div><small>Oxygen</small><strong>${g(v.oxygen)}</strong></div>
+    <div><small>Body temp</small><strong>${v.body_temperature ? v.body_temperature.current.toFixed(1) + '°' : '—'}</strong></div></div>`;
+}
+
+function render(s) {
+  S = s;
+  $('ver').textContent = 'v' + s.version;
+  pill($('gamePill'), s.conn === 'connected' ? 'good' : s.conn === 'waiting' ? 'warn' : 'bad', s.conn === 'connected' ? 'In game' : s.conn === 'waiting' ? 'Waiting to spawn' : 'No game data');
+  const sharing = s.linked && !s.paused && s.conn === 'connected' && s.sent_ago != null && s.sent_ago < 15;
+  pill($('sharePill'), sharing ? 'good' : s.paused ? 'warn' : '', sharing ? 'Sharing' : s.paused ? 'Paused' : s.linked ? 'Not sharing' : 'Not linked');
+  renderGame(s); renderAccount(s); renderSwitches(s); renderVitals(s);
+  $('sentInfo').textContent = !s.linked ? 'Not linked yet — this is what would be sent.' : s.paused ? 'Paused — nothing is being sent.' :
+    s.sent_ago != null ? `Sent ${s.sends} times; last ${Math.round(s.sent_ago)}s ago. About once a second while you're in game.` : 'Sent once you are in game.';
+  $('payload').textContent = s.payload ? JSON.stringify(s.payload, null, 2) : 'Nothing yet.';
+  $('read').textContent = s.read ? JSON.stringify(s.read, null, 2) : 'Nothing yet.';
+  $('events').innerHTML = (s.events || []).length ? s.events.map((e) => `<li><span class="muted">${new Date(e.at).toLocaleTimeString()}</span> · <b>${esc(e.kind.replace('_', ' '))}</b>${e.detail && e.detail.location ? ` · ${esc(e.detail.location)}` : ''}</li>`).join('') : '<li class="muted">None yet.</li>';
+}
+
+async function refresh() {
+  try { const r = await fetch('/api/state'); render(await r.json()); } catch { pill($('gamePill'), 'bad', 'Crew Link closed'); }
+}
+refresh();
+setInterval(() => { if (document.activeElement?.tagName !== 'INPUT') refresh(); }, 1000);
+</script>
+</body>
+</html>

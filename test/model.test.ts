@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { condition, groupByShip, groupBySquad, sortCrew, visibleRows, type LiveRow } from '../src/model';
+
+const NOW = new Date('2026-11-28T10:00:00Z').getTime();
+const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
+export const row = (user_id: string, status: LiveRow['status'], secAgo = 1): LiveRow => ({ user_id, org_id: 'o', player_name: status.player_name ?? null, status, updated_at: at(secAgo) });
+
+describe('condition', () => {
+  it('ranks medic calls, downed and critical above the rest; no signal after 20s', () => {
+    expect(condition(row('a', { need_medic: true, life: 'alive' }), NOW)).toBe('medic');
+    expect(condition(row('a', { life: 'downed' }), NOW)).toBe('downed');
+    expect(condition(row('a', { life: 'dead' }), NOW)).toBe('dead');
+    expect(condition(row('a', { life: 'alive', vitals: { health_pct: 18 } }), NOW)).toBe('critical');
+    expect(condition(row('a', { life: 'alive', vitals: { health_pct: 45 } }), NOW)).toBe('hurt');
+    expect(condition(row('a', { life: 'alive', vitals: { health_pct: 100 } }), NOW)).toBe('ok');
+    expect(condition(row('a', { life: 'downed' }, 25), NOW)).toBe('stale');
+  });
+
+  it('sorts people who need help first and hides long-gone players', () => {
+    const rows = [row('a', { player_name: 'Alpha' }), row('b', { player_name: 'Bravo', life: 'downed' }), row('c', { player_name: 'Charlie', need_medic: true }), row('d', { player_name: 'Delta' }, 700)];
+    expect(sortCrew(visibleRows(rows, NOW, false), new Map(), NOW).map((r) => r.user_id)).toEqual(['c', 'b', 'a']);
+    expect(visibleRows(rows, NOW, true)).toHaveLength(4);
+  });
+
+  it('groups by ship and by squad', () => {
+    const rows = [row('a', { ship: { name: 'Cutlass Red' } }), row('b', { ship: { name: 'Cutlass Red' } }), row('c', {})];
+    expect(groupByShip(rows).map((g) => [g.label, g.rows.length])).toEqual([['Cutlass Red', 2], ['Not in a ship', 1]]);
+    const squads = [{ id: 's1', org_id: 'o', name: 'Medics', color: '#ff6b8a', members: ['b'], sort: 0 }];
+    expect(groupBySquad(rows, squads).map((g) => [g.label, g.rows.map((r) => r.user_id)])).toEqual([['Medics', ['b']], ['Not in a squad', ['a', 'c']]]);
+  });
+});

@@ -1,0 +1,79 @@
+import { CONDITION_LABEL, EVENT_LABEL, ago, ageSec, condition, whereText, type CrewEvent, type LiveRow } from './model';
+import { Heartbeat } from './Heartbeat';
+
+function Bar({ label, pct, tone }: { label: string; pct: number | null | undefined; tone?: string }) {
+  if (pct == null) return null;
+  const v = Math.max(0, Math.min(100, pct));
+  return (
+    <div className="cl-bar" aria-label={`${label} ${Math.round(v)}%`}>
+      <span>{label}</span>
+      <div className="cl-bar-track"><div className={`cl-bar-fill ${tone ?? ''}`} style={{ width: `${v}%` }} /></div>
+      <b>{Math.round(v)}%</b>
+    </div>
+  );
+}
+
+const nice = (s?: string) => (s ? s.replace(/_/g, ' ') : '');
+
+export function MemberCard({ row, name, now, open, onToggle, events, squadColor }: {
+  row: LiveRow; name: string; now: number; open: boolean; onToggle: () => void; events: CrewEvent[]; squadColor?: string;
+}) {
+  const s = row.status ?? {};
+  const c = condition(row, now);
+  const v = s.vitals;
+  const hp = v?.health_pct;
+  const where = whereText(s);
+  const mine = events.filter((e) => e.user_id === row.user_id).slice(0, 8);
+  return (
+    <article className={`cl-card ${c}${open ? ' open' : ''}`} style={squadColor ? { borderTopColor: squadColor } : undefined} data-testid={`card-${name}`}>
+      <button type="button" className="cl-card-head" onClick={onToggle} aria-expanded={open}>
+        <span className="cl-name">
+          <strong>{name}</strong>
+          {s.player_name && s.player_name !== name && <small>{s.player_name}</small>}
+        </span>
+        <span className={`cl-state ${c}`}>{CONDITION_LABEL[c]}</span>
+      </button>
+      <div className="cl-vitals">
+        <div className="cl-hr">
+          <Heartbeat bpm={v?.heart_rate} condition={c} />
+          <span className="cl-bpm"><b>{v?.heart_rate ? Math.round(v.heart_rate) : '—'}</b> bpm</span>
+        </div>
+        <Bar label="Health" pct={hp} tone={hp != null && hp < 25 ? 'bad' : hp != null && hp < 60 ? 'warn' : 'good'} />
+        {s.ship?.name && (
+          <div className="cl-ship">
+            <span>🚀 {s.ship.name}{s.crew_role ? ` · ${nice(s.crew_role)}` : ''}</span>
+            <span className="cl-ship-nums">{s.ship.hull_pct != null && <>Hull {Math.round(s.ship.hull_pct)}%</>}{s.ship.shields_pct != null && <> · Shields {Math.round(s.ship.shields_pct)}%</>}</span>
+          </div>
+        )}
+        <div className="cl-meta">
+          <span>{where ? `📍 ${where}` : ' '}</span>
+          <span className="cl-age">{ago(ageSec(row, now))}</span>
+        </div>
+      </div>
+      {open && (
+        <div className="cl-more">
+          <dl>
+            {v?.oxygen_pct != null && <div><dt>Oxygen</dt><dd>{Math.round(v.oxygen_pct)}%</dd></div>}
+            {v?.body_temp != null && <div><dt>Body temp</dt><dd>{v.body_temp.toFixed(1)}°</dd></div>}
+            {v?.hunger_pct != null && <div><dt>Food</dt><dd>{Math.round(v.hunger_pct)}%</dd></div>}
+            {v?.thirst_pct != null && <div><dt>Water</dt><dd>{Math.round(v.thirst_pct)}%</dd></div>}
+            {v?.health != null && <div><dt>Health</dt><dd>{Math.round(v.health)} / {Math.round(v.health_max ?? 100)}</dd></div>}
+            {s.locomotion && <div><dt>On</dt><dd>{nice(s.locomotion)}</dd></div>}
+            {s.seat && <div><dt>Seat</dt><dd>{s.seat}</dd></div>}
+            {s.operator_mode && s.operator_mode !== 'inactive' && <div><dt>Mode</dt><dd>{nice(s.operator_mode)}</dd></div>}
+            {s.ship?.quantum?.state && <div><dt>Quantum</dt><dd>{nice(s.ship.quantum.state)}{s.ship.quantum.destination ? ` → ${s.ship.quantum.destination}` : ''}{s.ship.quantum.eta_seconds ? ` (${Math.round(s.ship.quantum.eta_seconds)}s)` : ''}</dd></div>}
+            {s.location?.path?.length ? <div className="wide"><dt>Location</dt><dd>{s.location.path.join(' › ')}{s.location.armistice ? ' · armistice' : ''}</dd></div> : null}
+            {s.location?.jurisdiction && <div><dt>Jurisdiction</dt><dd>{s.location.jurisdiction}</dd></div>}
+            {s.environment && <div className="wide"><dt>Outside</dt><dd>{s.environment.temp != null ? `${Math.round(s.environment.temp)}°` : ''}{s.environment.breathable === false ? ' · not breathable' : ' · breathable'}{s.environment.radiation ? ` · radiation ${s.environment.radiation}` : ''}</dd></div>}
+            {s.contract?.title && <div className="wide"><dt>Contract</dt><dd>{s.contract.title}{s.contract.objective ? ` — ${s.contract.objective}` : ''}</dd></div>}
+            {s.crimestat != null && <div><dt>CrimeStat</dt><dd>{s.crimestat}</dd></div>}
+          </dl>
+          <h4>Recent</h4>
+          {mine.length ? (
+            <ul className="cl-events">{mine.map((e) => <li key={e.id}><span className="muted">{ago(ageSec({ updated_at: e.at }, now))}</span> {EVENT_LABEL[e.kind] ?? e.kind}{e.detail?.location ? ` · ${e.detail.location}` : ''}</li>)}</ul>
+          ) : <p className="muted small">Nothing in the last two days.</p>}
+        </div>
+      )}
+    </article>
+  );
+}

@@ -1,0 +1,41 @@
+# Crew Link
+
+Live crew status for Star Citizen orgs — health, heart rate, downed / dead, ship and location — from the game's own
+local telemetry feed. Part of SC Org Tools: https://scda-crew.pages.dev
+
+Two parts in this repo:
+
+| | |
+|---|---|
+| `desktop/` | **CrewLink.exe** — a small Windows app (Go, no dependencies) each player runs. Reads `127.0.0.1` telemetry from the game (gRPC), shows on a local page exactly what it reads and sends, and reports only the groups the player switches on. |
+| `src/` | The **Crew Link** web tool (React): the squad screen, linking PCs, squads. |
+
+## How it fits together
+
+1. The game exposes telemetry on `127.0.0.1` once enabled (`server.game.telemetry.enabled=1` in `user.cfg` on 5.0+;
+   `GRPC_CLIENT_SERVER_ENABLED=true` on 4.10 LIVE). The app's **Turn on telemetry** button does both.
+2. The app gets a random device token. The player approves a one-time code on `/#link=CODE` while signed in with
+   Discord; only the token's SHA-256 is stored (`crew.devices`). The app never sees a Supabase or Discord login.
+3. About once a second while in game, the app calls `crew.report(token, status, events)`; org members see
+   `crew.live_status` (realtime + 5 s polling). Closing the app or pausing calls `crew.go_offline`.
+
+Database: `platform-core/supabase/migrations/*_crew_link.sql` (schema `crew`).
+
+### What is never sent
+aUEC balance, chat, keystrokes, other players' names, game memory. Contract and CrimeStat are off unless switched on.
+
+## Develop
+
+```bash
+# web (needs ../shared-kit next to this repo)
+npm install && npm run dev && npm test
+# desktop
+cd desktop && go test ./... && go run .      # page on http://127.0.0.1:47911
+bash desktop/build.sh                         # rebuild public/download/CrewLink.exe (Go 1.24.7) — commit it
+```
+
+CI rebuilds the exe and fails if it doesn't match the committed one, so the download always matches this source.
+
+## Cloudflare Pages
+
+Project `scda-crew`: build `bash scripts/cf-build.sh`, output `dist`, same `VITE_…` env vars as the other tools.

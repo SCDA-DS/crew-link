@@ -1,0 +1,246 @@
+package main
+
+// Turns the telemetry stream into the small status Crew Link shares — only the groups the player switched on.
+
+import (
+	"math"
+	"sync"
+	"time"
+)
+
+// ShareGroups are the switches on the Crew Link page. Anything not listed here is never sent (e.g. your aUEC balance).
+type ShareGroups struct {
+	Vitals      bool `json:"vitals"`      // health, heart rate, oxygen, body temperature
+	Status      bool `json:"status"`      // alive / downed / dead, on foot / seated, crew role, seat
+	Location    bool `json:"location"`    // planet / moon / station / zone, armistice
+	Ship        bool `json:"ship"`        // ship name, hull, shields, quantum travel
+	Environment bool `json:"environment"` // outside temperature, radiation, breathable air
+	Contract    bool `json:"contract"`    // tracked contract title and objective
+	CrimeStat   bool `json:"crimestat"`   // CrimeStat level
+}
+
+func defaultShare() ShareGroups {
+	return ShareGroups{Vitals: true, Status: true, Location: true, Ship: true}
+}
+
+type Event struct {
+	Kind   string         `json:"kind"`
+	Detail map[string]any `json:"detail,omitempty"`
+	At     time.Time      `json:"-"`
+}
+
+type Tracker struct {
+	mu           sync.Mutex
+	vitals       *Vitals
+	state        *ActorState
+	env          *Environment
+	vehicle      *Vehicle
+	vehicleSeen  time.Time
+	gameState    string
+	menuOpen     bool
+	life         string // alive, downed, dead
+	downedHealth float64
+	lifeSince    time.Time
+	medic        bool // player pressed "Need medic"
+	lastFrame    time.Time
+	frames       uint64
+	pending      []Event
+	recent       []Event // for the local page
+}
+
+func newTracker() *Tracker { return &Tracker{life: "alive"} }
+
+func (t *Tracker) addEvent(kind string, detail map[string]any, now time.Time) {
+	e := Event{Kind: kind, Detail: detail, At: now}
+	t.pending = append(t.pending, e)
+	if len(t.pending) > 20 {
+		t.pending = t.pending[len(t.pending)-20:]
+	}
+	t.recent = append([]Event{e}, t.recent...)
+	if len(t.recent) > 15 {
+		t.recent = t.recent[:15]
+	}
+}
+
+func (t *Tracker) where() map[string]any {
+	if t.state == nil || len(t.state.Location) == 0 {
+		return nil
+	}
+	return map[string]any{"location": t.state.Location[len(t.state.Location)-1]}
+}
+
+// Apply merges one frame. The game sends partial frames, so missing sections keep their last value —
+// except the ship, which is dropped once it has been missing for 3 seconds (you left the seat).
+func (t *Tracker) Apply(fr *Frame, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.lastFrame = now
+	t.frames++
+	if fr.Vitals != nil {
+		t.vitals = fr.Vitals
+	}
+	if fr.State != nil {
+		t.state = fr.State
+	}
+	if fr.Environment != nil {
+		t.env = fr.Environment
+	}
+	if fr.HasVehicle && fr.Vehicle != nil && fr.Vehicle.Name != "" {
+		t.vehicle = fr.Vehicle
+		t.vehicleSeen = now
+	} else if t.vehicle != nil && now.Sub(t.vehicleSeen) > 3*time.Second {
+		t.vehicle = nil
+	}
+	if fr.GameState != "" {
+		t.gameState = fr.GameState
+	}
+	t.menuOpen = fr.MenuOpen
+	for _, ev := range fr.Events {
+		switch ev {
+		case "downed":
+			t.life, t.lifeSince = "downed", now
+			if t.vitals != nil && t.vitals.Health != nil {
+				t.downedHealth = t.vitals.Health.Current
+			}
+			t.addEvent("downed", t.where(), now)
+		case "dead":
+			t.life, t.lifeSince, t.medic = "dead", now, false
+			t.addEvent("dead", t.where(), now)
+		case "spawn", "respawn":
+			t.life, t.lifeSince, t.medic = "alive", now, false
+			t.addEvent(ev, t.where(), now)
+		case "enter_seat", "leave_seat":
+			t.addEvent(ev, nil, now)
+		}
+	}
+	// No "revived" event exists: if a downed player's health climbs clearly, treat them as back up.
+	if t.life == "downed" && t.vitals != nil && t.vitals.Health != nil && t.vitals.Health.Current >= t.downedHealth+10 {
+		t.life, t.lifeSince = "alive", now
+	}
+}
+
+// SetMedic records the player's "Need medic" / "I'm OK" button.
+func (t *Tracker) SetMedic(on bool, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.medic = on
+	if on {
+		t.addEvent("need_medic", t.where(), now)
+	} else {
+		t.addEvent("ok", nil, now)
+	}
+}
+
+func pct(g *Gauge) *float64 {
+	if g == nil || g.Max <= 0 {
+		return nil
+	}
+	v := math.Round(g.Current/g.Max*1000) / 10
+	return &v
+}
+
+func round1(v float64) float64 { return math.Round(v*10) / 10 }
+
+// Payload builds exactly what is sent, given the switches. It is also shown on the local page.
+func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p := map[string]any{"v": 1, "game_state": t.gameState}
+	if t.state != nil && t.state.PlayerName != "" {
+		p["player_name"] = t.state.PlayerName
+	}
+	if s.Status {
+		p["life"] = t.life
+		if !t.lifeSince.IsZero() {
+			p["life_since"] = t.lifeSince.UTC().Format(time.RFC3339)
+		}
+		p["need_medic"] = t.medic
+		p["menu_open"] = t.menuOpen
+		if t.state != nil {
+			p["locomotion"] = t.state.Locomotion
+			p["crew_role"] = t.state.CrewRole
+			p["seat"] = t.state.SeatName
+			p["operator_mode"] = t.state.OperatorMode
+		}
+	}
+	if s.Vitals && t.vitals != nil {
+		v := map[string]any{"heart_rate": round1(t.vitals.HeartRate)}
+		if t.vitals.Health != nil {
+			v["health"] = round1(t.vitals.Health.Current)
+			v["health_max"] = round1(t.vitals.Health.Max)
+			v["health_pct"] = pct(t.vitals.Health)
+		}
+		v["oxygen_pct"] = pct(t.vitals.Oxygen)
+		if t.vitals.BodyTemp != nil {
+			v["body_temp"] = round1(t.vitals.BodyTemp.Current)
+		}
+		v["hunger_pct"] = pct(t.vitals.Hunger)
+		v["thirst_pct"] = pct(t.vitals.Thirst)
+		v["intoxication"] = t.vitals.Intoxication
+		p["vitals"] = v
+	}
+	if s.Location && t.state != nil {
+		p["location"] = map[string]any{"path": t.state.Location, "jurisdiction": t.state.Jurisdiction, "armistice": t.state.Armistice}
+	}
+	if s.Ship && t.vehicle != nil {
+		sh := map[string]any{"name": t.vehicle.Name, "manufacturer": t.vehicle.Manufacturer, "type": t.vehicle.Type}
+		if t.vehicle.Health != nil {
+			sh["hull_pct"] = round1(*t.vehicle.Health * 100)
+		}
+		if t.vehicle.Shields != nil {
+			sh["shields_pct"] = round1(*t.vehicle.Shields * 100)
+		}
+		if q := t.vehicle.Quantum; q != nil && q.State != "" && q.State != "off" && q.State != "idle" {
+			sh["quantum"] = map[string]any{"state": q.State, "destination": q.Destination, "eta_seconds": math.Round(q.ETASeconds)}
+		}
+		p["ship"] = sh
+	}
+	if s.Environment && t.env != nil {
+		p["environment"] = map[string]any{"temp": round1(t.env.ExternalTemp), "radiation": round1(t.env.Radiation), "breathable": t.env.Breathable}
+	}
+	if s.Contract && t.state != nil && t.state.Contract != nil {
+		c := t.state.Contract
+		p["contract"] = map[string]any{"title": c.Title, "objective": c.Objective, "done": c.Done, "total": c.Total}
+	}
+	if s.CrimeStat && t.state != nil {
+		p["crimestat"] = t.state.CrimeStat
+	}
+	return p
+}
+
+// TakeEvents returns and clears events waiting to be sent. Events only go out when "status" sharing is on.
+func (t *Tracker) TakeEvents(s ShareGroups) []Event {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := t.pending
+	t.pending = nil
+	if !s.Status {
+		return nil
+	}
+	if !s.Location {
+		for i := range out {
+			out[i].Detail = nil
+		}
+	}
+	return out
+}
+
+func (t *Tracker) Snapshot() (frames uint64, last time.Time, recent []Event, local map[string]any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	local = map[string]any{}
+	if t.vitals != nil {
+		local["vitals"] = t.vitals
+	}
+	if t.state != nil {
+		local["state"] = t.state
+	}
+	if t.env != nil {
+		local["environment"] = t.env
+	}
+	if t.vehicle != nil {
+		local["vehicle"] = t.vehicle
+	}
+	local["game_state"] = t.gameState
+	return t.frames, t.lastFrame, append([]Event(nil), t.recent...), local
+}

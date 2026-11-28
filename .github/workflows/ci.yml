@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # Tool and shared-kit are checked out side by side so the file: links resolve.
+      - uses: actions/checkout@v4
+        with:
+          path: crew-link
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/shared-kit
+          path: shared-kit
+          token: ${{ secrets.SHARED_KIT_TOKEN || github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-fund --no-audit
+        working-directory: shared-kit
+      - run: npm install --no-fund --no-audit
+        working-directory: crew-link
+      - run: npm test
+        working-directory: crew-link
+      - run: npm run build
+        working-directory: crew-link
+        env:
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          VITE_COOKIE_DOMAIN: ${{ vars.COOKIE_DOMAIN }}
+          VITE_PLATFORM_DOMAIN: ${{ vars.PLATFORM_DOMAIN }}
+      # Deploy to Cloudflare Pages once the project + secrets exist:
+      # - uses: cloudflare/wrangler-action@v3
+      #   if: github.ref == 'refs/heads/main'
+      #   with:
+      #     apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      #     accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      #     command: pages deploy dist --project-name=crew-link
+      #     workingDirectory: crew-link
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.7'
+      - run: go vet ./... && go test ./...
+        working-directory: desktop
+      - run: GOOS=windows go vet ./...
+        working-directory: desktop
+      # The exe on the website must be built from this exact source.
+      - name: Rebuild CrewLink.exe and check it matches the committed one
+        run: |
+          bash desktop/build.sh
+          git diff --exit-code --stat public/download/ || (echo "public/download/CrewLink.exe is out of date — run desktop/build.sh and commit" && exit 1)

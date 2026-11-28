@@ -1,0 +1,122 @@
+// Crew Link data: what the desktop app sends (see desktop/share.go) and helpers for the squad screen.
+
+export interface Vitals {
+  heart_rate?: number;
+  health?: number;
+  health_max?: number;
+  health_pct?: number | null;
+  oxygen_pct?: number | null;
+  body_temp?: number;
+  hunger_pct?: number | null;
+  thirst_pct?: number | null;
+  intoxication?: number;
+}
+
+export interface CrewStatus {
+  v?: number;
+  player_name?: string;
+  game_state?: string;
+  life?: 'alive' | 'downed' | 'dead';
+  life_since?: string;
+  need_medic?: boolean;
+  menu_open?: boolean;
+  locomotion?: string;
+  crew_role?: string;
+  seat?: string;
+  operator_mode?: string;
+  vitals?: Vitals;
+  location?: { path?: string[]; jurisdiction?: string; armistice?: boolean };
+  ship?: { name?: string; manufacturer?: string; type?: string; hull_pct?: number; shields_pct?: number; quantum?: { state?: string; destination?: string; eta_seconds?: number } };
+  environment?: { temp?: number; radiation?: number; breathable?: boolean };
+  contract?: { title?: string; objective?: string; done?: number; total?: number };
+  crimestat?: number;
+}
+
+export interface LiveRow { user_id: string; org_id: string | null; player_name: string | null; status: CrewStatus; updated_at: string }
+export interface CrewEvent { id: number; user_id: string; kind: string; detail: { location?: string } | null; at: string }
+export interface Member { user_id: string; name: string; access: string }
+export interface Squad { id: string; org_id: string; name: string; color: string; members: string[]; sort: number }
+export interface Device { id: string; name: string; share_org: string | null; created_at: string; last_seen_at: string | null }
+
+/** Seconds since the last report. */
+export const ageSec = (r: Pick<LiveRow, 'updated_at'>, now: number) => Math.max(0, (now - new Date(r.updated_at).getTime()) / 1000);
+/** No report for 20 s: the app or game probably closed. */
+export const STALE_S = 20;
+/** Older than this and they're hidden unless you ask to see offline crew. */
+export const GONE_S = 10 * 60;
+
+export type Condition = 'medic' | 'dead' | 'downed' | 'critical' | 'hurt' | 'ok' | 'stale';
+
+export function condition(r: LiveRow, now: number): Condition {
+  if (ageSec(r, now) > STALE_S) return 'stale';
+  const s = r.status ?? {};
+  if (s.need_medic) return 'medic';
+  if (s.life === 'dead') return 'dead';
+  if (s.life === 'downed') return 'downed';
+  const h = s.vitals?.health_pct;
+  if (h != null && h < 25) return 'critical';
+  if (h != null && h < 60) return 'hurt';
+  return 'ok';
+}
+
+const RANK: Record<Condition, number> = { medic: 0, downed: 1, critical: 2, dead: 3, hurt: 4, ok: 5, stale: 6 };
+export const needsHelp = (c: Condition) => c === 'medic' || c === 'downed' || c === 'critical' || c === 'dead';
+
+export const CONDITION_LABEL: Record<Condition, string> = {
+  medic: 'Needs a medic', dead: 'Dead', downed: 'Downed', critical: 'Critical', hurt: 'Hurt', ok: 'OK', stale: 'No signal',
+};
+
+export function displayName(r: LiveRow, members: Map<string, Member>) {
+  return members.get(r.user_id)?.name || r.player_name || r.status?.player_name || 'Unknown';
+}
+
+/** People who need help first, then by name. */
+export function sortCrew(rows: LiveRow[], members: Map<string, Member>, now: number): LiveRow[] {
+  return [...rows].sort((a, b) => RANK[condition(a, now)] - RANK[condition(b, now)] || displayName(a, members).localeCompare(displayName(b, members)));
+}
+
+export function visibleRows(rows: LiveRow[], now: number, showOffline: boolean) {
+  return rows.filter((r) => showOffline || ageSec(r, now) <= GONE_S);
+}
+
+export interface Group { key: string; label: string; color?: string; rows: LiveRow[] }
+
+export function groupByShip(rows: LiveRow[]): Group[] {
+  const m = new Map<string, LiveRow[]>();
+  for (const r of rows) {
+    const k = r.status?.ship?.name || '';
+    if (!m.has(k)) m.set(k, []);
+    m.get(k)!.push(r);
+  }
+  return [...m.entries()]
+    .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
+    .map(([k, rs]) => ({ key: k || '_', label: k || 'Not in a ship', rows: rs }));
+}
+
+export function groupBySquad(rows: LiveRow[], squads: Squad[]): Group[] {
+  const placed = new Set<string>();
+  const out: Group[] = [...squads].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((s) => {
+    const rs = rows.filter((r) => s.members.includes(r.user_id));
+    rs.forEach((r) => placed.add(r.user_id));
+    return { key: s.id, label: s.name, color: s.color, rows: rs };
+  });
+  const rest = rows.filter((r) => !placed.has(r.user_id));
+  if (rest.length) out.push({ key: '_', label: 'Not in a squad', rows: rest });
+  return out;
+}
+
+export function whereText(s: CrewStatus) {
+  const p = s.location?.path ?? [];
+  return p.length ? p.slice(-2).join(' · ') : '';
+}
+
+export function ago(sec: number) {
+  if (sec < 5) return 'now';
+  if (sec < 60) return `${Math.round(sec)}s ago`;
+  if (sec < 3600) return `${Math.round(sec / 60)} min ago`;
+  return `${Math.round(sec / 3600)} h ago`;
+}
+
+export const EVENT_LABEL: Record<string, string> = {
+  spawn: 'Spawned', respawn: 'Respawned', downed: 'Downed', dead: 'Died', enter_seat: 'Took a seat', leave_seat: 'Left a seat', need_medic: 'Called for a medic', ok: 'Said they’re OK',
+};
