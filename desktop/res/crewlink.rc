@@ -1,0 +1,28 @@
+1 ICON "crewlink.ico"
+1 24 "crewlink.manifest"
+
+1 VERSIONINFO
+FILEVERSION 0,2,0,0
+PRODUCTVERSION 0,2,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+{
+  BLOCK "StringFileInfo"
+  {
+    BLOCK "040904b0"
+    {
+      VALUE "CompanyName", "SC Org Tools"
+      VALUE "FileDescription", "Crew Link - shares your Star Citizen vitals with your crew"
+      VALUE "FileVersion", "0.2.0"
+      VALUE "InternalName", "CrewLink"
+      VALUE "LegalCopyright", "SC Org Tools. Fan-made; not endorsed by Cloud Imperium Games."
+      VALUE "OriginalFilename", "CrewLink.exe"
+      VALUE "ProductName", "Crew Link"
+      VALUE "ProductVersion", "0.2.0"
+    }
+  }
+  BLOCK "VarFileInfo"
+  {
+    VALUE "Translation", 0x0409, 0x04B0
+  }
+}

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"os/signal"
+	"time"
 )
 
 func main() {
@@ -32,6 +33,8 @@ func main() {
 		openBrowser("http://" + uiAddr + "/")
 	}
 
+	trayDone := runTray(app, ctx.Done())
+
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt)
 	select {
@@ -39,5 +42,9 @@ func main() {
 	case <-app.quit:
 	}
 	cancel()
-	<-done // sendLoop takes you offline on the way out
+	<-done   // sendLoop takes you offline on the way out
+	select { // let the tray icon disappear
+	case <-trayDone:
+	case <-time.After(2 * time.Second):
+	}
 }

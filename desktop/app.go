@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -44,7 +44,11 @@ type App struct {
 	quit       chan struct{}
 	openURL    func(string)
 	logw       logWatcher
+	quitOnce   sync.Once
 }
+
+// Quit closes Crew Link (from the page or the tray menu).
+func (a *App) Quit() { a.quitOnce.Do(func() { close(a.quit) }) }
 
 // logLoop keeps the Game.log facts (handle, jurisdiction, armistice) flowing into the tracker.
 func (a *App) logLoop(ctx context.Context) {

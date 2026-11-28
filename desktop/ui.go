@@ -97,7 +97,7 @@ func (a *App) handler() http.Handler {
 	})
 	post("/api/open-web", func(r *http.Request) (any, error) { a.openURL(a.web); return nil, nil })
 	post("/api/quit", func(r *http.Request) (any, error) {
-		go func() { time.Sleep(200 * time.Millisecond); close(a.quit) }()
+		go func() { time.Sleep(200 * time.Millisecond); a.Quit() }()
 		return nil, nil
 	})
 	return mux
