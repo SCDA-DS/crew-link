@@ -6,7 +6,7 @@ const ROWS: { what: string; detail: string; shared: 'always' | 'on' | 'off' | 'n
   { what: 'Your in-game name', detail: 'So your crew knows whose card it is.', shared: 'always' },
   { what: 'Vitals', detail: 'Health, heart rate, oxygen, body temperature, food and water.', shared: 'on' },
   { what: 'Status', detail: 'Alive, downed or dead; "Need medic"; on foot or seated; crew role and seat. Also spawn / downed / death events.', shared: 'on' },
-  { what: 'Location', detail: 'System, planet or moon, station or zone; armistice zone.', shared: 'on' },
+  { what: 'Location', detail: 'System, planet or moon, station or zone; armistice zone. On 4.10: the jurisdiction you last entered (from Game.log).', shared: 'on' },
   { what: 'Ship', detail: 'Ship name, hull and shields, quantum travel and destination.', shared: 'on' },
   { what: 'Environment', detail: 'Outside temperature, radiation, breathable air.', shared: 'off' },
   { what: 'Tracked contract', detail: 'Title and current objective.', shared: 'off' },
@@ -21,8 +21,10 @@ export function Transparency() {
     <section className="cl-panel cl-trust" aria-label="What Crew Link reads and shares">
       <h2>What Crew Link reads and shares</h2>
       <p>
-        Crew Link only reads <b>Star Citizen's own telemetry feed</b> — a data stream the game itself offers on your PC (127.0.0.1) once you
-        switch it on. It does <b>not</b> read game memory, inject anything, read your files, log keys or touch chat.
+        Crew Link reads <b>Star Citizen's own telemetry feed</b> — a data stream the game itself offers on your PC (127.0.0.1) once you
+        switch it on. On 4.10, whose feed has no name or location, it also reads <b>three facts from Game.log</b>: your handle, the
+        jurisdiction you last entered, and whether you're in an armistice zone — every other line is ignored. It does <b>not</b> read
+        game memory, inject anything, read other files, log keys or touch chat.
       </p>
       <div className="cl-scroll">
         <table className="cl-table">
@@ -47,7 +49,7 @@ export function Transparency() {
       <h3>Check it yourself</h3>
       <ul>
         <li>The app's page (http://127.0.0.1:47911 on your PC) shows <b>exactly</b> what it sends, live, and everything the game gives it.</li>
-        <li>Turning on telemetry changes two things, both shown before you press the button: one line in the game's <code>user.cfg</code> and one Windows setting (<code>GRPC_CLIENT_SERVER_ENABLED</code>).</li>
+        <li>Turning on telemetry changes two things, both shown before you press the button: two lines in the game's <code>user.cfg</code> (<code>grpc.client.server.enabled=1</code> and <code>server.game.telemetry.enabled=1</code>) and one Windows setting (<code>GRPC_CLIENT_SERVER_ENABLED</code>). Delete the lines to switch it off.</li>
         <li>
           The source code is public: <a href={SOURCE} target="_blank" rel="noreferrer">github.com/SCDA-DS/crew-link</a>. The download is rebuilt from that code on every
           change and checked byte-for-byte; its SHA-256 is in <a href="/download/CrewLink.exe.sha256">CrewLink.exe.sha256</a>.

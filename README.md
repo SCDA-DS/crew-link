@@ -12,8 +12,10 @@ Two parts in this repo:
 
 ## How it fits together
 
-1. The game exposes telemetry on `127.0.0.1` once enabled (`server.game.telemetry.enabled=1` in `user.cfg` on 5.0+;
-   `GRPC_CLIENT_SERVER_ENABLED=true` on 4.10 LIVE). The app's **Turn on telemetry** button does both.
+1. The game exposes telemetry on `127.0.0.1:2942` once enabled: `grpc.client.server.enabled=1` in `user.cfg` on 4.10 LIVE,
+   `server.game.telemetry.enabled=1` on 5.0+ (the `GRPC_CLIENT_SERVER_ENABLED=true` env var also works on 4.10). The app's
+   **Turn on telemetry** button adds both lines and the env var. 4.10's feed carries vitals, locomotion/seat, environment and
+   events only, so the app reads three facts from Game.log as a fallback: handle, jurisdiction entered, armistice.
 2. The app gets a random device token. The player approves a one-time code on `/#link=CODE` while signed in with
    Discord; only the token's SHA-256 is stored (`crew.devices`). The app never sees a Supabase or Discord login.
 3. About once a second while in game, the app calls `crew.report(token, status, events)`; org members see
