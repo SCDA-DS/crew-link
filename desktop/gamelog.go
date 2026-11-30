@@ -24,6 +24,49 @@ var (
 	reArmisticeOut = regexp.MustCompile(`<SHUDEvent_OnNotification> Added notification "Leaving Armistice Zone`)
 )
 
+// Contract results from Game.log notifications (saved to your own contract log in Cargo Manifest).
+var (
+	reNoteTime    = regexp.MustCompile(`^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)>`)
+	reContractEvt = regexp.MustCompile(`<SHUDEvent_OnNotification> Added notification "(Contract Accepted|Contract Complete|Contract Failed|Contract Abandoned|Received Blueprint):\s+(.+?):\s*" \[`)
+	reAwarded     = regexp.MustCompile(`<SHUDEvent_OnNotification> Added notification "Awarded ([\d,.]+) aUEC`)
+)
+
+// LogEntry is one line for cargo.log_game.
+type LogEntry struct {
+	Kind   string `json:"kind"`
+	Title  string `json:"title"`
+	Amount string `json:"amount,omitempty"`
+	At     string `json:"at"`
+}
+
+var contractKinds = map[string]string{
+	"Contract Accepted": "accepted", "Contract Complete": "completed", "Contract Failed": "failed",
+	"Contract Abandoned": "abandoned", "Received Blueprint": "blueprint",
+}
+
+// parseContractLine picks contract results, payouts and blueprints out of one Game.log line.
+func parseContractLine(line string) (LogEntry, bool) {
+	t := reNoteTime.FindStringSubmatch(line)
+	if t == nil {
+		return LogEntry{}, false
+	}
+	if m := reContractEvt.FindStringSubmatch(line); m != nil {
+		title := strings.TrimSpace(m[2])
+		if title == "" || strings.Contains(title, "~mission(") {
+			return LogEntry{}, false
+		}
+		return LogEntry{Kind: contractKinds[m[1]], Title: title, At: t[1]}, true
+	}
+	if m := reAwarded.FindStringSubmatch(line); m != nil {
+		amt := strings.NewReplacer(",", "", ".", "").Replace(m[1])
+		if amt == "" || len(amt) > 12 {
+			return LogEntry{}, false
+		}
+		return LogEntry{Kind: "reward", Title: "aUEC", Amount: amt, At: t[1]}, true
+	}
+	return LogEntry{}, false
+}
+
 type LogFacts struct {
 	Handle       string `json:"handle,omitempty"`
 	Jurisdiction string `json:"jurisdiction,omitempty"`
@@ -31,8 +74,35 @@ type LogFacts struct {
 }
 
 type logWatcher struct {
-	mu    sync.Mutex
-	facts LogFacts
+	mu      sync.Mutex
+	facts   LogFacts
+	pending []LogEntry // contract results waiting to be saved
+	recent  []LogEntry // for the local page
+}
+
+// TakeEntries returns contract results waiting to be saved.
+func (w *logWatcher) TakeEntries() []LogEntry {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := w.pending
+	w.pending = nil
+	return out
+}
+
+// PutBack re-queues entries that couldn't be sent (kept to a sensible size).
+func (w *logWatcher) PutBack(es []LogEntry) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.pending = append(es, w.pending...)
+	if len(w.pending) > 2000 {
+		w.pending = w.pending[len(w.pending)-2000:]
+	}
+}
+
+func (w *logWatcher) Recent() []LogEntry {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]LogEntry(nil), w.recent...)
 }
 
 func (w *logWatcher) Facts() LogFacts {
@@ -45,6 +115,14 @@ func (w *logWatcher) Facts() LogFacts {
 func (w *logWatcher) apply(line string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if e, ok := parseContractLine(line); ok {
+		w.pending = append(w.pending, e)
+		w.recent = append([]LogEntry{e}, w.recent...)
+		if len(w.recent) > 20 {
+			w.recent = w.recent[:20]
+		}
+		return
+	}
 	if m := reHandle.FindStringSubmatch(line); m != nil {
 		w.facts = LogFacts{Handle: m[1]}
 		return
@@ -114,4 +192,29 @@ func newestGameLog(chs []GameChannel) string {
 		}
 	}
 	return best
+}
+
+// oldLogEntries reads the game's backed-up logs (logbackups\*.log in each install) for past contract results.
+func oldLogEntries(chs []GameChannel) ([]LogEntry, int) {
+	var out []LogEntry
+	files := 0
+	for _, c := range chs {
+		paths, _ := filepath.Glob(filepath.Join(c.Dir, "logbackups", "*.log"))
+		for _, p := range paths {
+			f, err := os.Open(p)
+			if err != nil {
+				continue
+			}
+			files++
+			sc := bufio.NewScanner(f)
+			sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+			for sc.Scan() {
+				if e, ok := parseContractLine(sc.Text()); ok {
+					out = append(out, e)
+				}
+			}
+			_ = f.Close()
+		}
+	}
+	return out, files
 }

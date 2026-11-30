@@ -38,6 +38,10 @@ func newSupa() *Supa {
 var ErrUnlinked = errors.New("this PC isn't linked any more")
 
 func (s *Supa) rpc(ctx context.Context, fn string, args any, out any) error {
+	return s.rpcIn(ctx, "crew", fn, args, out)
+}
+
+func (s *Supa) rpcIn(ctx context.Context, schema, fn string, args any, out any) error {
 	body, _ := json.Marshal(args)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL+"/rest/v1/rpc/"+fn, bytes.NewReader(body))
 	if err != nil {
@@ -45,8 +49,8 @@ func (s *Supa) rpc(ctx context.Context, fn string, args any, out any) error {
 	}
 	req.Header.Set("apikey", s.Key)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Content-Profile", "crew")
-	req.Header.Set("Accept-Profile", "crew")
+	req.Header.Set("Content-Profile", schema)
+	req.Header.Set("Accept-Profile", schema)
 	res, err := s.HTTP.Do(req)
 	if err != nil {
 		return err
@@ -135,4 +139,11 @@ func (s *Supa) Report(ctx context.Context, token string, status map[string]any, 
 
 func (s *Supa) GoOffline(ctx context.Context, token string) error {
 	return s.rpc(ctx, "go_offline", map[string]any{"p_token": token}, nil)
+}
+
+// LogGame saves contract results to your own contract log (Cargo Manifest). Re-sending is harmless.
+func (s *Supa) LogGame(ctx context.Context, token string, entries []LogEntry) (int, error) {
+	var n int
+	err := s.rpcIn(ctx, "cargo", "log_game", map[string]any{"p_token": token, "p_entries": entries}, &n)
+	return n, err
 }

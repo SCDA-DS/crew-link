@@ -84,7 +84,7 @@
     <h2>What you share</h2>
     <p class="muted small">Switch off anything you don't want your org to see. Changes apply straight away.</p>
     <div id="switches"></div>
-    <p class="never"><b>Never sent:</b> your aUEC balance, chat, keystrokes, other players' names, or anything from game memory. Crew Link reads the game's own telemetry feed, plus three facts from Game.log (your handle, the jurisdiction you entered, armistice on/off) because 4.10's telemetry doesn't include them.</p>
+    <p class="never"><b>Never sent:</b> your aUEC balance, chat, keystrokes, other players' names, or anything from game memory. Crew Link reads the game's own telemetry feed, plus from Game.log only: your handle, the jurisdiction you entered, armistice on/off, and (for your private contract log) contract results, payouts and blueprints received.</p>
   </section>
 
   <section class="wide">
@@ -95,6 +95,16 @@
       <summary>What the game's telemetry gives Crew Link (stays on this PC unless shown above)</summary>
       <pre id="read">Nothing yet.</pre>
     </details>
+  </section>
+
+  <section class="wide">
+    <h2>Contract log</h2>
+    <p class="muted small" id="clInfo"></p>
+    <ul class="events" id="contracts"></ul>
+    <div class="row" style="margin-top:8px">
+      <button id="importBtn" onclick="run(()=>api('/api/import-logs'))">Import my old game logs</button>
+      <span class="muted small" id="importMsg"></span>
+    </div>
   </section>
 
   <section class="wide">
@@ -125,6 +135,7 @@ const GROUPS = [
   ['environment', 'Environment', 'Outside temperature, radiation and breathable air.'],
   ['contract', 'Tracked contract', 'Title and current objective of the contract you are tracking.'],
   ['crimestat', 'CrimeStat', 'Your current CrimeStat level.'],
+  ['contracts', 'Contract log', 'Contracts you accept, complete or fail, payouts and blueprints received (from Game.log). Saved to YOUR contract log in Cargo Manifest — not shown to your org — and ticks blueprints off in Crafting.'],
 ];
 
 function pill(el, cls, text) { el.className = 'pill ' + cls; el.lastElementChild.textContent = text; }
@@ -218,6 +229,12 @@ function render(s) {
     s.sent_ago != null ? `Sent ${s.sends} times; last ${Math.round(s.sent_ago)}s ago. About once a second while you're in game.` : 'Sent once you are in game.';
   $('payload').textContent = s.payload ? JSON.stringify(s.payload, null, 2) : 'Nothing yet.';
   $('read').textContent = s.read ? JSON.stringify(s.read, null, 2) : 'Nothing yet.';
+  const KL = { accepted: 'Accepted', completed: 'Completed', failed: 'Failed', abandoned: 'Abandoned', reward: 'Paid', blueprint: 'Blueprint received' };
+  $('clInfo').textContent = !s.share.contracts ? 'Switched off — nothing is saved.' : !s.linked ? 'Link this PC to save these to your contract log.' :
+    `Saved to your contract log in Cargo Manifest (only you can see it). ${s.contract_saved} new this session.`;
+  $('contracts').innerHTML = (s.contract_recent || []).length ? s.contract_recent.map((e) => `<li><span class="muted">${new Date(e.at).toLocaleTimeString()}</span> · <b>${KL[e.kind] || e.kind}</b> · ${e.kind === 'reward' ? Number(e.amount).toLocaleString() + ' aUEC' : esc(e.title)}</li>`).join('') : '<li class="muted">Nothing yet this session.</li>';
+  $('importBtn').disabled = !s.linked || s.importing || !s.share.contracts;
+  $('importMsg').textContent = s.import_msg || 'Reads the logbackups folder in your game install to fill in past contracts and blueprints.';
   $('events').innerHTML = (s.events || []).length ? s.events.map((e) => `<li><span class="muted">${new Date(e.at).toLocaleTimeString()}</span> · <b>${esc(e.kind.replace('_', ' '))}</b>${e.detail && e.detail.location ? ` · ${esc(e.detail.location)}` : ''}</li>`).join('') : '<li class="muted">None yet.</li>';
 }
 

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -48,6 +48,74 @@ type App struct {
 	quitOnce   sync.Once
 	schemaKey  string
 	schemaErr  string
+	logSaved   int    // contract log entries saved this session
+	importMsg  string // status of "import old logs"
+	importing  bool
+}
+
+// flushContracts saves queued contract results to your own contract log.
+func (a *App) flushContracts(ctx context.Context) {
+	cfg := a.cfg.Get()
+	entries := a.logw.TakeEntries()
+	if len(entries) == 0 {
+		return
+	}
+	if !cfg.Share.Contracts {
+		return // switched off: dropped, never sent
+	}
+	if cfg.Token == "" || cfg.Paused {
+		a.logw.PutBack(entries)
+		return
+	}
+	for i := 0; i < len(entries); i += 300 {
+		end := min(i+300, len(entries))
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		n, err := a.supa.LogGame(cctx, cfg.Token, entries[i:end])
+		cancel()
+		if err != nil {
+			a.logw.PutBack(entries[i:])
+			a.set(func() { a.sendErr = "Contract log: " + err.Error() })
+			return
+		}
+		a.set(func() { a.logSaved += n })
+	}
+}
+
+// ImportOldLogs reads the game's backed-up logs and saves past contract results (duplicates are ignored by the server).
+func (a *App) ImportOldLogs() error {
+	cfg := a.cfg.Get()
+	if cfg.Token == "" {
+		return errors.New("link this PC first")
+	}
+	a.mu.Lock()
+	if a.importing {
+		a.mu.Unlock()
+		return errors.New("already importing")
+	}
+	a.importing, a.importMsg = true, "Reading old game logs…"
+	chs := append([]GameChannel(nil), a.chans...)
+	a.mu.Unlock()
+	go func() {
+		defer a.set(func() { a.importing = false })
+		entries, files := oldLogEntries(chs)
+		saved := 0
+		for i := 0; i < len(entries); i += 300 {
+			end := min(i+300, len(entries))
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			n, err := a.supa.LogGame(ctx, cfg.Token, entries[i:end])
+			cancel()
+			if err != nil {
+				a.set(func() { a.importMsg = fmt.Sprintf("Stopped after %d: %s", saved, err.Error()) })
+				return
+			}
+			saved += n
+			a.set(func() { a.importMsg = fmt.Sprintf("Saving… %d of %d", end, len(entries)) })
+		}
+		a.set(func() {
+			a.importMsg = fmt.Sprintf("Done: read %d old logs, found %d contract results, %d new saved to your contract log.", files, len(entries), saved)
+		})
+	}()
+	return nil
 }
 
 // refreshSchema reads the telemetry schema from the newest StarCitizen.exe (cached), so a patch that renumbers fields
@@ -220,6 +288,9 @@ func (a *App) sendLoop(ctx context.Context) {
 		live := !lastFrame.IsZero() && time.Since(lastFrame) < 10*time.Second
 		payload := a.tr.Payload(cfg.Share, time.Now())
 		a.set(func() { a.lastSent = payload })
+		if !live {
+			a.flushContracts(ctx)
+		}
 		if cfg.Token == "" || cfg.Paused || !live {
 			if a.isOnline() && (cfg.Token == "" || cfg.Paused || time.Since(lastFrame) > 20*time.Second) {
 				a.goOffline()
@@ -227,6 +298,7 @@ func (a *App) sendLoop(ctx context.Context) {
 			a.tr.TakeEvents(cfg.Share) // don't send stale events later
 			continue
 		}
+		a.flushContracts(ctx)
 		events := a.tr.TakeEvents(cfg.Share)
 		b, _ := json.Marshal(payload)
 		if string(b) == lastJSON && len(events) == 0 && time.Since(a.sentAt()) < 10*time.Second {
@@ -371,5 +443,6 @@ func (a *App) State() map[string]any {
 		"linked": cfg.Token != "", "linked_to": cfg.LinkedTo, "share_org": cfg.ShareOrg, "device_name": cfg.DeviceName,
 		"share": cfg.Share, "paused": cfg.Paused, "game_dir": cfg.GameDir, "link": a.link, "events": ev, "web": a.web,
 		"schema": sch().Source, "schema_error": a.schemaErr,
+		"contract_recent": a.logw.Recent(), "contract_saved": a.logSaved, "import_msg": a.importMsg, "importing": a.importing,
 	}
 }

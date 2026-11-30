@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -247,7 +248,7 @@ func (f *fakeSupa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	f.calls = append(f.calls, fn)
 	f.bodies = append(f.bodies, body)
-	if r.Header.Get("Content-Profile") != "crew" || r.Header.Get("apikey") == "" {
+	if (r.Header.Get("Content-Profile") != "crew" && r.Header.Get("Content-Profile") != "cargo") || r.Header.Get("apikey") == "" {
 		w.WriteHeader(400)
 		return
 	}
@@ -260,6 +261,13 @@ func (f *fakeSupa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			_, _ = w.Write([]byte(`[{"state":"pending"}]`))
 		}
+	case "log_game":
+		if r.Header.Get("Content-Profile") != "cargo" {
+			w.WriteHeader(400)
+			return
+		}
+		es, _ := body["p_entries"].([]any)
+		_, _ = w.Write([]byte(strconv.Itoa(len(es))))
 	case "report":
 		if f.unlinked {
 			w.WriteHeader(401)
@@ -268,6 +276,23 @@ func (f *fakeSupa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = w.Write([]byte(`[{"linked_to":"Dave","share_org_name":"Medical Corp"}]`))
 	}
+}
+
+func (f *fakeSupa) lastBody(fn string) map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := len(f.calls) - 1; i >= 0; i-- {
+		if f.calls[i] == fn {
+			return f.bodies[i]
+		}
+	}
+	return nil
+}
+
+func newFakeServer(t *testing.T, fs *fakeSupa) *httptest.Server {
+	srv := httptest.NewServer(fs)
+	t.Cleanup(srv.Close)
+	return srv
 }
 
 func (f *fakeSupa) count(fn string) int {

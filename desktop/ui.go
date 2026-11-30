@@ -95,6 +95,7 @@ func (a *App) handler() http.Handler {
 		done, err := enableTelemetry(chs)
 		return map[string]any{"done": done}, err
 	})
+	post("/api/import-logs", func(r *http.Request) (any, error) { return nil, a.ImportOldLogs() })
 	post("/api/open-web", func(r *http.Request) (any, error) { a.openURL(a.web); return nil, nil })
 	post("/api/quit", func(r *http.Request) (any, error) {
 		go func() { time.Sleep(200 * time.Millisecond); a.Quit() }()

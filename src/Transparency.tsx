@@ -2,7 +2,7 @@
 
 const SOURCE = 'https://github.com/SCDA-DS/crew-link';
 
-const ROWS: { what: string; detail: string; shared: 'always' | 'on' | 'off' | 'never' }[] = [
+const ROWS: { what: string; detail: string; shared: 'always' | 'on' | 'off' | 'never' | 'private' }[] = [
   { what: 'Your in-game name', detail: 'So your crew knows whose card it is.', shared: 'always' },
   { what: 'Vitals', detail: 'Health, heart rate, oxygen, body temperature, food and water.', shared: 'on' },
   { what: 'Status', detail: 'Alive, downed or dead; "Need medic"; on foot or seated; crew role and seat. Also spawn / downed / death events.', shared: 'on' },
@@ -11,10 +11,11 @@ const ROWS: { what: string; detail: string; shared: 'always' | 'on' | 'off' | 'n
   { what: 'Environment', detail: 'Outside temperature, radiation, breathable air.', shared: 'off' },
   { what: 'Tracked contract', detail: 'Title and current objective.', shared: 'off' },
   { what: 'CrimeStat', detail: 'Your CrimeStat level.', shared: 'off' },
+  { what: 'Contract log', detail: 'Contracts you accept, complete or fail, "Awarded … aUEC" payouts and blueprints received (from Game.log). Goes to your own log in Cargo Manifest and ticks blueprints off in Crafting. Optional button to import your old game logs too.', shared: 'private' },
   { what: 'aUEC balance', detail: "The game's feed includes it. Crew Link reads past it and never sends it.", shared: 'never' },
 ];
 
-const LABEL = { always: 'Always, while linked', on: 'Shared — you can switch it off', off: 'Off — only if you switch it on', never: 'Never sent' };
+const LABEL = { private: 'Only you — switch it off any time', always: 'Always, while linked', on: 'Shared — you can switch it off', off: 'Off — only if you switch it on', never: 'Never sent' };
 
 export function Transparency() {
   return (
@@ -22,8 +23,9 @@ export function Transparency() {
       <h2>What Crew Link reads and shares</h2>
       <p>
         Crew Link reads <b>Star Citizen's own telemetry feed</b> — a data stream the game itself offers on your PC (127.0.0.1) once you
-        switch it on. On 4.10, whose feed has no name or location, it also reads <b>three facts from Game.log</b>: your handle, the
-        jurisdiction you last entered, and whether you're in an armistice zone — every other line is ignored. It does <b>not</b> read
+        switch it on. From <b>Game.log</b> it reads only: your handle, the jurisdiction you last entered and armistice on/off (4.10's
+        feed has no name or location), plus contract results, payouts and blueprints received for your private contract log —
+        every other line is ignored. It does <b>not</b> read
         game memory, inject anything, read other files, log keys or touch chat.
       </p>
       <div className="cl-scroll">

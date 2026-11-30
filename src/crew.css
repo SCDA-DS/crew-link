@@ -123,3 +123,4 @@
 .cl-warn { display: flex; flex-wrap: wrap; gap: 4px; }
 .cl-warn span { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid #6b5a2f; color: #f5b041; }
 .cl-warn span.major { border-color: #ff5c5c; color: #fff; background: #8e2a22; }
+.cl-share.private { color: #8ab8ff; border-color: #2f4f7a; }

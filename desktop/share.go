@@ -17,10 +17,11 @@ type ShareGroups struct {
 	Environment bool `json:"environment"` // outside temperature, radiation, breathable air
 	Contract    bool `json:"contract"`    // tracked contract title and objective
 	CrimeStat   bool `json:"crimestat"`   // CrimeStat level
+	Contracts   bool `json:"contracts"`   // contract results, payouts and blueprints → your own contract log (not shared with the org)
 }
 
 func defaultShare() ShareGroups {
-	return ShareGroups{Vitals: true, Status: true, Location: true, Ship: true}
+	return ShareGroups{Vitals: true, Status: true, Location: true, Ship: true, Contracts: true}
 }
 
 type Event struct {
