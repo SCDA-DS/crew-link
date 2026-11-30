@@ -1,7 +1,8 @@
 package main
 
 // Decoding of sc.game.telemetry.v1.TelemetryStreamResponse — only the parts Crew Link uses.
-// Field numbers follow the schema embedded in StarCitizen.exe (types.proto / api.proto).
+
+import "strings"
 
 type Gauge struct {
 	Current float64 `json:"current"`
@@ -63,6 +64,13 @@ type Vehicle struct {
 	Shields      *float64  `json:"shields,omitempty"`
 	ShieldFaces  []float64 `json:"shield_faces,omitempty"`
 	Quantum      *Quantum  `json:"quantum_travel,omitempty"`
+	// 4.10+: flight instruments and warning lights
+	Landed       *bool    `json:"is_landed,omitempty"`
+	Speed        *float64 `json:"speed,omitempty"`
+	HydrogenFuel *float64 `json:"hydrogen_fuel,omitempty"`
+	QuantumFuel  *float64 `json:"quantum_fuel,omitempty"`
+	Altitude     *float64 `json:"altitude,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"` // e.g. "hit:major", "misl:minor"
 }
 
 type Frame struct {
@@ -80,23 +88,16 @@ type Frame struct {
 	GameMode    string
 }
 
-var (
-	locomotionNames = map[uint64]string{1: "on_foot", 2: "eva", 3: "seated"}
-	crewRoleNames   = map[uint64]string{1: "pilot", 2: "gunner", 3: "crew"}
-	operatorNames   = map[uint64]string{1: "inactive", 2: "flight", 3: "combat", 4: "turret", 5: "missile", 6: "scanning", 7: "mining", 8: "quantum", 9: "refuel", 11: "salvage"}
-	vehicleTypes    = map[uint64]string{1: "spaceship", 2: "ground", 3: "gravlev", 4: "boat"}
-	quantumStates   = map[uint64]string{1: "off", 2: "idle", 3: "aligning", 4: "traveling", 5: "cooldown"}
-	gameStates      = map[uint64]string{1: "front_end", 2: "loading", 3: "in_game"}
-	eventNames      = map[uint64]string{1: "spawn", 2: "dead", 3: "enter_seat", 4: "leave_seat", 5: "respawn", 6: "downed"}
-)
+// Every decoder looks field numbers up by name in the current schema (see schema.go).
 
 func decodeGauge(b []byte) *Gauge {
+	m := sch().msg("Gauge")
 	g := &Gauge{}
 	_ = eachField(b, func(f wireField) {
 		switch f.num {
-		case 1:
+		case m["current"]:
 			g.Current = f.float32()
-		case 2:
+		case m["max"]:
 			g.Max = f.float32()
 		}
 	})
@@ -104,12 +105,13 @@ func decodeGauge(b []byte) *Gauge {
 }
 
 func decodeLocationName(b []byte) string {
+	m := sch().msg("LocationName")
 	id, name := "", ""
 	_ = eachField(b, func(f wireField) {
 		switch f.num {
-		case 1:
+		case m["id"]:
 			id = f.str()
-		case 2:
+		case m["display_name"]:
 			name = f.str()
 		}
 	})
@@ -120,26 +122,27 @@ func decodeLocationName(b []byte) string {
 }
 
 func decodeVitals(b []byte) *Vitals {
+	m := sch().msg("ActorVitals")
 	v := &Vitals{}
 	_ = eachField(b, func(f wireField) {
 		switch f.num {
-		case 1:
+		case m["health"]:
 			v.Health = decodeGauge(f.bytes)
-		case 2:
+		case m["oxygen"]:
 			v.Oxygen = decodeGauge(f.bytes)
-		case 3:
+		case m["hunger"]:
 			v.Hunger = decodeGauge(f.bytes)
-		case 4:
+		case m["thirst"]:
 			v.Thirst = decodeGauge(f.bytes)
-		case 5:
+		case m["body_temperature"]:
 			v.BodyTemp = decodeGauge(f.bytes)
-		case 7:
+		case m["heart_rate"]:
 			v.HeartRate = f.float32()
-		case 8:
+		case m["gravity"]:
 			v.Gravity = f.float32()
-		case 9:
+		case m["pressure"]:
 			v.Pressure = f.float32()
-		case 10:
+		case m["intoxication_level"]:
 			v.Intoxication = int64(int32(f.varint))
 		}
 	})
@@ -147,27 +150,29 @@ func decodeVitals(b []byte) *Vitals {
 }
 
 func decodeContract(b []byte) *Contract {
+	s := sch()
+	ac, cd, co := s.msg("ActorContract"), s.msg("ContractDetails"), s.msg("ContractObjective")
 	var c *Contract
 	_ = eachField(b, func(f wireField) {
-		if f.num != 2 {
+		if f.num != ac["details"] {
 			return
 		}
 		c = &Contract{}
 		_ = eachField(f.bytes, func(g wireField) {
 			switch g.num {
-			case 2:
+			case cd["title"]:
 				c.Title = g.str()
-			case 3:
+			case cd["giver"]:
 				c.Giver = g.str()
-			case 4:
+			case cd["current_objective"]:
 				_ = eachField(g.bytes, func(h wireField) {
-					if h.num == 1 {
+					if h.num == co["text"] {
 						c.Objective = h.str()
 					}
 				})
-			case 5:
+			case cd["objectives_completed"]:
 				c.Done = g.varint
-			case 6:
+			case cd["objectives_total"]:
 				c.Total = g.varint
 			}
 		})
@@ -176,37 +181,39 @@ func decodeContract(b []byte) *Contract {
 }
 
 func decodeActorState(b []byte) *ActorState {
+	sc := sch()
+	m, loc := sc.msg("ActorState"), sc.msg("ActorLocation")
 	s := &ActorState{}
 	_ = eachField(b, func(f wireField) {
 		switch f.num {
-		case 1:
-			s.Locomotion = locomotionNames[f.varint]
-		case 2:
-			s.CrewRole = crewRoleNames[f.varint]
-		case 3:
+		case m["locomotion"]:
+			s.Locomotion = sc.enum("ActorLocomotionState", f.varint)
+		case m["crew_role"]:
+			s.CrewRole = sc.enum("ActorCrewRole", f.varint)
+		case m["seat_name"]:
 			s.SeatName = f.str()
-		case 4:
+		case m["uec_balance"]:
 			s.UECBalance = int64(f.varint)
-		case 5:
-			s.OperatorMode = operatorNames[f.varint]
-		case 6:
+		case m["operator_mode"]:
+			s.OperatorMode = sc.enum("ActorOperatorMode", f.varint)
+		case m["location"]:
 			_ = eachField(f.bytes, func(g wireField) {
 				switch g.num {
-				case 1:
+				case loc["hierarchy"]:
 					if n := decodeLocationName(g.bytes); n != "" {
 						s.Location = append(s.Location, n)
 					}
-				case 2:
+				case loc["jurisdiction"]:
 					s.Jurisdiction = decodeLocationName(g.bytes)
-				case 3:
+				case loc["armistice_zone"]:
 					s.Armistice = g.boolean()
 				}
 			})
-		case 7:
+		case m["tracked_contract"]:
 			s.Contract = decodeContract(f.bytes)
-		case 8:
+		case m["crime_stat"]:
 			s.CrimeStat = f.varint
-		case 9:
+		case m["player_name"]:
 			s.PlayerName = f.str()
 		}
 	})
@@ -214,54 +221,115 @@ func decodeActorState(b []byte) *ActorState {
 }
 
 func decodeEnvironment(b []byte) *Environment {
+	m := sch().msg("ActorEnvironment")
 	e := &Environment{}
 	_ = eachField(b, func(f wireField) {
 		switch f.num {
-		case 1:
+		case m["external_temperature"]:
 			e.ExternalTemp = f.float32()
-		case 2:
+		case m["ambient_radiation_rate"]:
 			e.Radiation = f.float32()
-		case 3:
+		case m["breathable_atmosphere"]:
 			e.Breathable = f.boolean()
 		}
 	})
 	return e
 }
 
+// warnings lists the annunciator lights that are on or flashing (e.g. "hit", "misl").
+func decodeAnnunciators(b []byte) []string {
+	sc := sch()
+	m := sc.msg("VehicleAnnunciator")
+	names := map[int]string{}
+	for k, v := range m {
+		names[v] = k
+	}
+	var out []string
+	_ = eachField(b, func(f wireField) {
+		st := sc.enum("AnnunciatorState", f.varint)
+		if strings.HasPrefix(st, "minor") || strings.HasPrefix(st, "major") {
+			if n := names[f.num]; n != "" {
+				sev := "minor"
+				if strings.HasPrefix(st, "major") {
+					sev = "major"
+				}
+				out = append(out, n+":"+sev)
+			}
+		}
+	})
+	return out
+}
+
+func decodeFlight(b []byte, v *Vehicle) {
+	sc := sch()
+	m, fs, fi := sc.msg("VehicleFlight"), sc.msg("VehicleFlightState"), sc.msg("VehicleFlightInstruments")
+	_ = eachField(b, func(f wireField) {
+		switch f.num {
+		case m["state"]:
+			_ = eachField(f.bytes, func(g wireField) {
+				if g.num == fs["is_landed"] {
+					x := g.boolean()
+					v.Landed = &x
+				}
+			})
+		case m["instruments"]:
+			_ = eachField(f.bytes, func(g wireField) {
+				x := g.float32()
+				switch g.num {
+				case fi["speed"]:
+					v.Speed = &x
+				case fi["hydrogen_fuel"]:
+					v.HydrogenFuel = &x
+				case fi["quantum_fuel"]:
+					v.QuantumFuel = &x
+				case fi["altitude"]:
+					v.Altitude = &x
+				}
+			})
+		}
+	})
+}
+
 func decodeVehicleState(b []byte) *Vehicle {
+	sc := sch()
+	m, sh, qt := sc.msg("VehicleState"), sc.msg("VehicleShields"), sc.msg("VehicleQuantumTravel")
 	v := &Vehicle{}
 	_ = eachField(b, func(f wireField) {
 		switch f.num {
-		case 1:
+		case m["name"]:
 			v.Name = f.str()
-		case 2:
+		case m["class_name"]:
 			v.ClassName = f.str()
-		case 3:
+		case m["manufacturer"]:
 			v.Manufacturer = f.str()
-		case 4:
-			v.Type = vehicleTypes[f.varint]
-		case 10:
+		case m["type"]:
+			v.Type = sc.enum("VehicleType", f.varint)
+		case m["annunciators"]:
+			v.Warnings = decodeAnnunciators(f.bytes)
+		case m["flight"]:
+			decodeFlight(f.bytes, v)
+		case m["shields"]:
 			_ = eachField(f.bytes, func(g wireField) {
 				switch g.num {
-				case 1:
+				case sh["level"]:
 					x := g.float32()
 					v.Shields = &x
-				case 2:
+				case sh["faces"]:
 					v.ShieldFaces = append(v.ShieldFaces, g.floats()...)
 				}
 			})
-		case 11:
+		case m["health"]:
 			x := f.float32()
 			v.Health = &x
-		case 13:
+		case m["quantum_travel"]:
 			q := &Quantum{}
 			_ = eachField(f.bytes, func(g wireField) {
 				switch g.num {
-				case 1:
-					q.State = quantumStates[g.varint]
-				case 4:
+				case qt["state"]:
+					q.State = sc.enum("QuantumTravelState", g.varint)
+				case qt["destination"]:
 					q.Destination = decodeLocationName(g.bytes)
-				case 5:
+				case qt["eta"]:
 					q.ETASeconds = g.float32()
 				}
 			})
@@ -273,58 +341,61 @@ func decodeVehicleState(b []byte) *Vehicle {
 
 // decodeFrame reads one TelemetryStreamResponse. Sections the game left out stay nil (the stream sends partial frames).
 func decodeFrame(b []byte) (*Frame, error) {
+	sc := sch()
+	top, hd, vf, ef, ge, af, gf := sc.msg("TelemetryStreamResponse"), sc.msg("FrameHeader"), sc.msg("VehicleFrame"),
+		sc.msg("EventsFrame"), sc.msg("GameEvent"), sc.msg("ActorFrame"), sc.msg("GameFrame")
 	fr := &Frame{}
 	err := eachField(b, func(f wireField) {
 		switch f.num {
-		case 1:
+		case top["header"]:
 			_ = eachField(f.bytes, func(g wireField) {
 				switch g.num {
-				case 1:
+				case hd["sequence"]:
 					fr.Sequence = g.varint
-				case 2:
+				case hd["game_time"]:
 					fr.GameTimeMs = int64(g.varint)
 				}
 			})
-		case 3:
+		case top["vehicle"]:
 			fr.HasVehicle = true
 			_ = eachField(f.bytes, func(g wireField) {
-				if g.num == 2 {
+				if g.num == vf["state"] {
 					fr.Vehicle = decodeVehicleState(g.bytes)
 				}
 			})
-		case 5:
+		case top["events"]:
 			_ = eachField(f.bytes, func(g wireField) {
-				if g.num != 1 {
+				if g.num != ef["events"] {
 					return
 				}
 				_ = eachField(g.bytes, func(h wireField) {
-					if h.num == 1 {
-						if name, ok := eventNames[h.varint]; ok {
+					if h.num == ge["type"] {
+						if name := sc.enum("GameEventType", h.varint); name != "" {
 							fr.Events = append(fr.Events, name)
 						}
 					}
 				})
 			})
-		case 6:
+		case top["actor"]:
 			fr.HasActor = true
 			_ = eachField(f.bytes, func(g wireField) {
 				switch g.num {
-				case 1:
+				case af["vitals"]:
 					fr.Vitals = decodeVitals(g.bytes)
-				case 2:
+				case af["state"]:
 					fr.State = decodeActorState(g.bytes)
-				case 3:
+				case af["environment"]:
 					fr.Environment = decodeEnvironment(g.bytes)
 				}
 			})
-		case 9:
+		case top["game"]:
 			_ = eachField(f.bytes, func(g wireField) {
 				switch g.num {
-				case 1:
-					fr.GameState = gameStates[g.varint]
-				case 2:
+				case gf["state"]:
+					fr.GameState = sc.enum("GameState", g.varint)
+				case gf["menu_open"]:
 					fr.MenuOpen = g.boolean()
-				case 3:
+				case gf["game_mode"]:
 					fr.GameMode = g.str()
 				}
 			})

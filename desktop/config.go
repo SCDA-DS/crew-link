@@ -44,6 +44,8 @@ func loadConfig(dir string) *ConfigStore {
 	return s
 }
 
+func configDirFor(s *ConfigStore) string { return filepath.Dir(s.path) }
+
 func (s *ConfigStore) Get() Config {
 	s.mu.Lock()
 	defer s.mu.Unlock()

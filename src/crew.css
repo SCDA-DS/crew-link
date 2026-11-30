@@ -119,3 +119,7 @@
 .cl-share.off { color: var(--ot-muted); }
 .cl-share.never { color: #ffb3b1; border-color: #6a2b2a; }
 .cl-share.always { color: var(--ot-text); }
+
+.cl-warn { display: flex; flex-wrap: wrap; gap: 4px; }
+.cl-warn span { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid #6b5a2f; color: #f5b041; }
+.cl-warn span.major { border-color: #ff5c5c; color: #fff; background: #8e2a22; }

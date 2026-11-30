@@ -18,7 +18,9 @@ Two parts in this repo:
    events only, so the app reads three facts from Game.log as a fallback: handle, jurisdiction entered, armistice.
 2. The app gets a random device token. The player approves a one-time code on `/#link=CODE` while signed in with
    Discord; only the token's SHA-256 is stored (`crew.devices`). The app never sees a Supabase or Discord login.
-3. About once a second while in game, the app calls `crew.report(token, status, events)`; org members see
+3. The app reads the telemetry schema embedded in `StarCitizen.exe` (cached per exe build) and decodes fields **by
+   name**, so a patch that renumbers fields doesn't break it; built-in 4.10/5.0 numbers are the fallback.
+4. About once a second while in game, the app calls `crew.report(token, status, events)`; org members see
    `crew.live_status` (realtime + 5 s polling). Closing the app or pausing calls `crew.go_offline`.
 
 Database: `platform-core/supabase/migrations/*_crew_link.sql` (schema `crew`).

@@ -26,7 +26,13 @@ export interface CrewStatus {
   operator_mode?: string;
   vitals?: Vitals;
   location?: { path?: string[]; jurisdiction?: string; armistice?: boolean };
-  ship?: { name?: string; manufacturer?: string; type?: string; hull_pct?: number; shields_pct?: number; quantum?: { state?: string; destination?: string; eta_seconds?: number } };
+  ship?: {
+    name?: string; manufacturer?: string; type?: string; hull_pct?: number; shields_pct?: number;
+    quantum?: { state?: string; destination?: string; eta_seconds?: number };
+    landed?: boolean; speed?: number; altitude?: number; h2_fuel_pct?: number; qt_fuel_pct?: number;
+    /** warning lights that are on, e.g. "hit:major", "misl:minor" */
+    warnings?: string[];
+  };
   environment?: { temp?: number; radiation?: number; breathable?: boolean };
   contract?: { title?: string; objective?: string; done?: number; total?: number };
   crimestat?: number;
@@ -134,4 +140,17 @@ export function seatLabel(raw?: string): { ship: string; seat: string } | null {
   const rolePart = roleIdx >= 0 ? parts.slice(roleIdx).join(' ') : parts.slice(2).join(' ');
   const seat = rolePart.replace(/^CoPilot/i, 'Co-pilot').replace(/([a-z])([A-Z])/g, '$1 $2');
   return { ship, seat: seat ? seat[0].toUpperCase() + seat.slice(1).toLowerCase() : '' };
+}
+
+const WARNING_LABEL: Record<string, string> = {
+  hit: 'Taking hits', misl: 'Missile lock', shld: 'Shields', pwr: 'Power', thr: 'Thrusters', cool: 'Cooling', qdrv: 'Quantum drive', wpn: 'Weapons', radr: 'Radar', prox: 'Proximity',
+};
+
+/** Ship warning lights worth showing, most urgent first. */
+export function shipWarnings(s: CrewStatus): { key: string; label: string; major: boolean }[] {
+  const order = ['hit', 'misl', 'shld', 'pwr', 'thr', 'cool', 'qdrv', 'wpn', 'radr', 'prox'];
+  return (s.ship?.warnings ?? [])
+    .map((w) => { const [key, sev] = w.split(':'); return { key, label: WARNING_LABEL[key] ?? key, major: sev === 'major' }; })
+    .filter((w) => w.key !== 'prox' || w.major)
+    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
 }

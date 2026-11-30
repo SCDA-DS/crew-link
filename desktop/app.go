@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,7 +12,7 @@ import (
 	"time"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -45,6 +46,37 @@ type App struct {
 	openURL    func(string)
 	logw       logWatcher
 	quitOnce   sync.Once
+	schemaKey  string
+	schemaErr  string
+}
+
+// refreshSchema reads the telemetry schema from the newest StarCitizen.exe (cached), so a patch that renumbers fields
+// doesn't break Crew Link. Falls back to the built-in schema.
+func (a *App) refreshSchema(chs []GameChannel) {
+	key := ""
+	for _, c := range chs {
+		if st, err := os.Stat(filepath.Join(c.Dir, "Bin64", "StarCitizen.exe")); err == nil {
+			key += fmt.Sprintf("%s:%d:%d;", c.Dir, st.Size(), st.ModTime().Unix())
+		}
+	}
+	a.mu.Lock()
+	same := key == a.schemaKey
+	a.schemaKey = key
+	a.mu.Unlock()
+	if same || key == "" {
+		return
+	}
+	s, err := loadSchema(chs, configDirFor(a.cfg))
+	a.set(func() {
+		if err != nil {
+			a.schemaErr = err.Error()
+		} else {
+			a.schemaErr = ""
+		}
+	})
+	if err == nil {
+		current.Store(s)
+	}
 }
 
 // Quit closes Crew Link (from the page or the tray menu).
@@ -93,6 +125,7 @@ func (a *App) refreshGame() {
 		bestTime, bestName, best = st.ModTime(), c.Name, readGameLog(c.Dir)
 	}
 	a.set(func() { a.chans, a.logInfo, a.logChannel = chs, best, bestName })
+	go a.refreshSchema(chs)
 }
 
 func (a *App) portsToTry() []int {
@@ -337,5 +370,6 @@ func (a *App) State() map[string]any {
 		"payload": a.lastSent, "sent_ago": sentAgo, "sends": a.sends, "send_error": a.sendErr,
 		"linked": cfg.Token != "", "linked_to": cfg.LinkedTo, "share_org": cfg.ShareOrg, "device_name": cfg.DeviceName,
 		"share": cfg.Share, "paused": cfg.Paused, "game_dir": cfg.GameDir, "link": a.link, "events": ev, "web": a.web,
+		"schema": sch().Source, "schema_error": a.schemaErr,
 	}
 }

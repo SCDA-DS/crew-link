@@ -146,6 +146,7 @@ function renderGame(s) {
     h += `<p><span class="pill"><span class="dot"></span>Waiting for Star Citizen to start</span></p>`;
   }
   h += `<p class="muted small">Installs found: ${chs || 'none'}${L.version ? ` · last Game.log: ${esc(s.game_log_channel)} ${esc(L.version)}` : ''}</p>`;
+  h += `<p class="muted small">Telemetry schema: ${esc(s.schema)}${s.schema_error ? ` <span title="${esc(s.schema_error)}">(couldn't read the game's own: using built-in)</span>` : ''}</p>`;
   const wasOpen = $('tele') ? $('tele').open : (s.conn === 'telemetry_off' || s.conn === 'no_game');
   if (s.conn !== 'connected') {
     h += `<details id="tele" ${wasOpen ? 'open' : ''}><summary>Turn on the game's telemetry (one time)</summary>

@@ -20,7 +20,7 @@ const signedIn = (access = 'officer') => {
 };
 
 const LIVE: LiveRow[] = [
-  { user_id: 'u1', org_id: 'org1', player_name: 'CMDR_Dad', updated_at: at(1), status: { player_name: 'CMDR_Dad', life: 'alive', vitals: { heart_rate: 72, health_pct: 100, oxygen_pct: 95, body_temp: 36.8 }, ship: { name: 'Cutlass Red', hull_pct: 88, shields_pct: 60 }, crew_role: 'pilot', location: { path: ['Stanton', 'Hurston', 'Lorville'] } } },
+  { user_id: 'u1', org_id: 'org1', player_name: 'CMDR_Dad', updated_at: at(1), status: { player_name: 'CMDR_Dad', life: 'alive', vitals: { heart_rate: 72, health_pct: 100, oxygen_pct: 95, body_temp: 36.8 }, ship: { name: 'Cutlass Red', hull_pct: 88, shields_pct: 60, warnings: ['hit:major'], h2_fuel_pct: 18, landed: false, speed: 210 }, crew_role: 'pilot', location: { path: ['Stanton', 'Hurston', 'Lorville'] } } },
   { user_id: 'u2', org_id: 'org1', player_name: 'Medic_Jo', updated_at: at(2), status: { player_name: 'Medic_Jo', life: 'downed', vitals: { heart_rate: 140, health_pct: 12 }, ship: { name: 'Cutlass Red' } } },
   { user_id: 'u3', org_id: 'org1', player_name: 'Gunner_Al', updated_at: at(3), status: { player_name: 'Gunner_Al', life: 'alive', need_medic: true, vitals: { heart_rate: 110, health_pct: 55 } } },
   { user_id: 'u4', org_id: 'org1', player_name: 'Gone', updated_at: at(3600), status: { life: 'alive' } },
@@ -69,6 +69,8 @@ describe('crew screen', () => {
     expect(within(dave).getByRole('img', { name: 'Heart rate 72 beats per minute' })).toBeInTheDocument();
     expect(within(dave).getByText(/Cutlass Red · pilot/)).toBeInTheDocument();
     expect(within(dave).getByText(/Hurston · Lorville/)).toBeInTheDocument();
+    expect(within(dave).getByText('⚠ Taking hits')).toBeInTheDocument();
+    expect(within(dave).getByLabelText('H₂ fuel 18%')).toBeInTheDocument();
     expect(screen.queryByTestId('card-Gone')).toBeNull(); // offline for an hour
     const summary = screen.getByText('need help').parentElement!;
     expect(summary).toHaveTextContent('2');

@@ -152,6 +152,15 @@ func pct(g *Gauge) *float64 {
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
+// fuelPct: the game reports fuel as a 0–1 fraction.
+func fuelPct(v *float64) *float64 {
+	if v == nil || *v < 0 || *v > 1.0001 {
+		return nil
+	}
+	p := round1(*v * 100)
+	return &p
+}
+
 // Payload builds exactly what is sent, given the switches. It is also shown on the local page.
 func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 	t.mu.Lock()
@@ -211,6 +220,24 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 		}
 		if t.vehicle.Shields != nil {
 			sh["shields_pct"] = round1(*t.vehicle.Shields * 100)
+		}
+		if t.vehicle.Landed != nil {
+			sh["landed"] = *t.vehicle.Landed
+		}
+		if t.vehicle.Speed != nil {
+			sh["speed"] = math.Round(*t.vehicle.Speed)
+		}
+		if t.vehicle.Altitude != nil {
+			sh["altitude"] = math.Round(*t.vehicle.Altitude)
+		}
+		if p := fuelPct(t.vehicle.HydrogenFuel); p != nil {
+			sh["h2_fuel_pct"] = *p
+		}
+		if p := fuelPct(t.vehicle.QuantumFuel); p != nil {
+			sh["qt_fuel_pct"] = *p
+		}
+		if len(t.vehicle.Warnings) > 0 {
+			sh["warnings"] = t.vehicle.Warnings
 		}
 		if q := t.vehicle.Quantum; q != nil && q.State != "" && q.State != "off" && q.State != "idle" {
 			sh["quantum"] = map[string]any{"state": q.State, "destination": q.Destination, "eta_seconds": math.Round(q.ETASeconds)}

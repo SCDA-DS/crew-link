@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { condition, groupByShip, groupBySquad, seatLabel, sortCrew, visibleRows, type LiveRow } from '../src/model';
+import { condition, groupByShip, groupBySquad, seatLabel, shipWarnings, sortCrew, visibleRows, type LiveRow } from '../src/model';
 
 const NOW = new Date('2026-11-28T10:00:00Z').getTime();
 const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
@@ -35,5 +35,14 @@ describe('seat names', () => {
     expect(seatLabel('RSI_Galaxy_CoPilot_SeatDashboard_932079265829')).toEqual({ ship: 'RSI Galaxy', seat: 'Co-pilot' });
     expect(seatLabel('DRAK_Cutlass_Black_Pilot_Seat_12345678')).toEqual({ ship: 'DRAK Cutlass Black', seat: 'Pilot' });
     expect(seatLabel(undefined)).toBeNull();
+  });
+});
+
+describe('ship warnings', () => {
+  it('lists the urgent lights first and skips minor proximity', () => {
+    expect(shipWarnings({ ship: { warnings: ['prox:minor', 'shld:minor', 'hit:major'] } })).toEqual([
+      { key: 'hit', label: 'Taking hits', major: true }, { key: 'shld', label: 'Shields', major: false },
+    ]);
+    expect(shipWarnings({})).toEqual([]);
   });
 });
