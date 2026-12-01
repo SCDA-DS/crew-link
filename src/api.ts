@@ -74,7 +74,7 @@ export function supabaseCrewApi(sb: SupabaseClient): CrewApi {
     },
     subscribe(orgId, onChange) {
       const ch = sb
-        .channel(`crew-${orgId}`)
+        .channel(`crew-${orgId}-${crypto.randomUUID()}`)
         .on('postgres_changes', { event: '*', schema: 'crew', table: 'live_status', filter: `org_id=eq.${orgId}` }, onChange)
         .on('postgres_changes', { event: 'INSERT', schema: 'crew', table: 'events', filter: `org_id=eq.${orgId}` }, onChange)
         .subscribe();
