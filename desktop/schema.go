@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync/atomic"
 )
@@ -20,6 +22,10 @@ type Schema struct {
 	Fields map[string]map[string]int    `json:"fields"` // message -> field name -> number
 	Enums  map[string]map[uint64]string `json:"enums"`  // enum -> number -> short lower-case name
 	Source string                       `json:"source"`
+	// Strings lists each message's string fields, so a passphrase field in the stream request is found by name.
+	Strings map[string][]string `json:"strings,omitempty"`
+	// AuthKeys are lower-case names in the exe that look like gRPC metadata keys for the telemetry passphrase (5.0+).
+	AuthKeys []string `json:"auth_keys,omitempty"`
 }
 
 func (s *Schema) msg(name string) map[string]int { return s.Fields[name] }
@@ -160,23 +166,29 @@ func readEnum(b []byte, into map[string]map[uint64]string) {
 func readMessage(b []byte, s *Schema) {
 	name := ""
 	fields := map[string]int{}
+	var strs []string
 	var nested [][]byte
 	_ = eachField(b, func(fl wireField) {
 		switch fl.num {
 		case 1:
 			name = fl.str()
 		case 2:
-			fn, num := "", 0
+			fn, num, typ := "", 0, 0
 			_ = eachField(fl.bytes, func(g wireField) {
 				switch g.num {
 				case 1:
 					fn = g.str()
 				case 3:
 					num = int(g.varint)
+				case 5:
+					typ = int(g.varint)
 				}
 			})
 			if fn != "" && num > 0 {
 				fields[fn] = num
+				if typ == 9 { // TYPE_STRING
+					strs = append(strs, fn)
+				}
 			}
 		case 3:
 			nested = append(nested, fl.bytes)
@@ -186,6 +198,12 @@ func readMessage(b []byte, s *Schema) {
 	})
 	if name != "" {
 		s.Fields[name] = fields
+		if len(strs) > 0 {
+			if s.Strings == nil {
+				s.Strings = map[string][]string{}
+			}
+			s.Strings[name] = strs
+		}
 	}
 	for _, n := range nested {
 		readMessage(n, s)
@@ -233,6 +251,10 @@ func parseFileDescriptor(b []byte, s *Schema) (name string, ok bool) {
 	return name, strings.HasPrefix(name, protoPrefix)
 }
 
+// authKeyRe finds NUL-terminated lower-case names such as "x-telemetry-passphrase" — the likely gRPC metadata key the
+// 5.0 telemetry server checks. Sending a few extra candidate headers is harmless; the server ignores ones it doesn't use.
+var authKeyRe = regexp.MustCompile(`\x00([a-z][a-z0-9_-]{0,30}passphrase[a-z0-9_-]{0,20})\x00`)
+
 // schemaFromExe scans StarCitizen.exe for the embedded telemetry .proto descriptors.
 func schemaFromExe(exe string) (*Schema, error) {
 	fh, err := os.Open(exe)
@@ -247,12 +269,18 @@ func schemaFromExe(exe string) (*Schema, error) {
 	buf := make([]byte, chunk+overlap)
 	var off int64
 	files := map[string]bool{}
+	keys := map[string]bool{}
 	for {
 		n, err := fh.ReadAt(buf, off)
 		if n == 0 && err != nil {
 			break
 		}
 		data := buf[:n]
+		for _, m := range authKeyRe.FindAllSubmatch(data, -1) {
+			if len(keys) < 8 {
+				keys[string(m[1])] = true
+			}
+		}
 		for i := 0; ; {
 			j := bytes.Index(data[i:], needle)
 			if j < 0 {
@@ -288,12 +316,17 @@ func schemaFromExe(exe string) (*Schema, error) {
 		names = append(names, filepath.Base(k))
 	}
 	s.Source = fmt.Sprintf("read from %s (%s)", filepath.Base(exe), strings.Join(names, ", "))
+	for k := range keys {
+		s.AuthKeys = append(s.AuthKeys, k)
+	}
+	sort.Strings(s.AuthKeys)
 	return s, nil
 }
 
 // mergeSchema keeps built-in entries for anything the exe didn't describe.
 func mergeSchema(base, over *Schema) *Schema {
-	out := &Schema{Fields: map[string]map[string]int{}, Enums: map[string]map[uint64]string{}, Source: over.Source}
+	out := &Schema{Fields: map[string]map[string]int{}, Enums: map[string]map[uint64]string{}, Source: over.Source,
+		Strings: over.Strings, AuthKeys: over.AuthKeys}
 	for k, v := range base.Fields {
 		out.Fields[k] = v
 	}

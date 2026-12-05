@@ -18,6 +18,8 @@ type Config struct {
 	Paused     bool        `json:"paused"`
 	GameDir    string      `json:"game_dir,omitempty"`
 	Port       int         `json:"port,omitempty"` // 0 = read from Game.log, then try 2942 and 50051
+	// Passphrase is the game's telemetry passphrase (5.0+). It only ever goes to the game on 127.0.0.1, never online.
+	Passphrase string `json:"passphrase,omitempty"`
 }
 
 type ConfigStore struct {

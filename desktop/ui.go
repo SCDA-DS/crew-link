@@ -7,6 +7,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -86,6 +87,17 @@ func (a *App) handler() http.Handler {
 		err := a.cfg.Update(func(c *Config) { c.GameDir = strings.TrimSpace(b.Dir) })
 		a.refreshGame()
 		return nil, err
+	})
+	post("/api/passphrase", func(r *http.Request) (any, error) {
+		var b struct{ Passphrase string }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		p := strings.TrimSpace(b.Passphrase)
+		if len(p) > 200 {
+			return nil, errors.New("that passphrase is too long")
+		}
+		return nil, a.cfg.Update(func(c *Config) { c.Passphrase = p })
 	})
 	post("/api/enable-telemetry", func(r *http.Request) (any, error) {
 		a.refreshGame()

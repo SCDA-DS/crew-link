@@ -16,6 +16,10 @@ Two parts in this repo:
    `server.game.telemetry.enabled=1` on 5.0+ (the `GRPC_CLIENT_SERVER_ENABLED=true` env var also works on 4.10). The app's
    **Turn on telemetry** button adds both lines and the env var. 4.10's feed carries vitals, locomotion/seat, environment and
    events only, so the app reads three facts from Game.log as a fallback: handle, jurisdiction entered, armistice.
+   From 5.0 the game asks apps for a **telemetry passphrase** (settings → Game Telemetry Passphrase). The player pastes it
+   into the app; it is kept in `%APPDATA%\CrewLink\config.json` and sent only to the game on 127.0.0.1 — inside any
+   auth-named string field of `TelemetryStreamRequest` (read from the exe's schema) and as gRPC metadata. A refusal
+   (UNAUTHENTICATED) shows as "needs the game's passphrase".
 2. The app gets a random device token. The player approves a one-time code on `/#link=CODE` while signed in with
    Discord; only the token's SHA-256 is stored (`crew.devices`). The app never sees a Supabase or Discord login.
 3. The app reads the telemetry schema embedded in `StarCitizen.exe` (cached per exe build) and decodes fields **by
@@ -26,7 +30,7 @@ Two parts in this repo:
 Database: `platform-core/supabase/migrations/*_crew_link.sql` (schema `crew`).
 
 ### What is never sent
-aUEC balance, chat, keystrokes, other players' names, game memory. Contract and CrimeStat are off unless switched on.
+aUEC balance, the game's telemetry passphrase, chat, keystrokes, other players' names, game memory. Contract and CrimeStat are off unless switched on.
 
 ## Develop
 

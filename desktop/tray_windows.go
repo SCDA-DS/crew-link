@@ -165,7 +165,7 @@ func (t *tray) add() {
 
 func (t *tray) statusLine() string {
 	s := t.app.State()
-	game := map[string]string{"connected": "In game", "waiting": "Waiting for you to spawn", "telemetry_off": "Telemetry is off", "no_game": "Game not found"}[s["conn"].(string)]
+	game := map[string]string{"connected": "In game", "waiting": "Waiting for you to spawn", "telemetry_off": "Telemetry is off", "no_game": "Game not found", "need_passphrase": "Needs the game's passphrase"}[s["conn"].(string)]
 	if game == "" {
 		game = "Waiting for Star Citizen"
 	}

@@ -425,7 +425,7 @@ func TestStreamTelemetryOverH2C(t *testing.T) {
 	defer srv.Close()
 	port := srv.Listener.Addr().(*net.TCPAddr).Port
 	n := 0
-	err := streamTelemetry(context.Background(), newH2CClient(), port, func(b []byte) {
+	err := streamTelemetry(context.Background(), newH2CClient(), port, "", func(b []byte) {
 		if fr, err := decodeFrame(b); err == nil && fr.State.PlayerName == "CMDR_Dad" {
 			n++
 		}
@@ -505,5 +505,30 @@ func TestFollowGameLog(t *testing.T) {
 	_ = os.WriteFile(p, []byte(`<c> <Expect Incoming Connection> nickname="CMDR_Two" x`+"\n"), 0o644)
 	if !wait(func(f LogFacts) bool { return f.Handle == "CMDR_Two" && f.Jurisdiction == "" }) {
 		t.Fatalf("restart not noticed: %+v", w.Facts())
+	}
+}
+
+func TestStreamRefusedWithoutPassphrase(t *testing.T) {
+	var p http.Protocols
+	p.SetUnencryptedHTTP2(true)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/grpc")
+		if r.Header.Get("passphrase") != "abc" {
+			w.Header().Set("Grpc-Status", "16")
+			w.Header().Set("Grpc-Message", "bad passphrase")
+			return
+		}
+		w.Header().Set("Trailer", "Grpc-Status")
+		w.Header().Set("Grpc-Status", "0")
+	}))
+	srv.Config.Protocols = &p
+	srv.Start()
+	defer srv.Close()
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	if err := streamTelemetry(context.Background(), newH2CClient(), port, "", func([]byte) {}); err != errNeedPassphrase {
+		t.Fatalf("want errNeedPassphrase, got %v", err)
+	}
+	if err := streamTelemetry(context.Background(), newH2CClient(), port, "abc", func([]byte) {}); err != io.EOF {
+		t.Fatalf("with passphrase: %v", err)
 	}
 }

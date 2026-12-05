@@ -155,3 +155,47 @@ func TestRealDescriptorMatchesBuiltin(t *testing.T) {
 		}
 	}
 }
+
+// 5.0: the game wants a passphrase. Crew Link finds the request's auth field and the metadata key in the exe,
+// sends the saved passphrase both ways, and reports a refusal clearly.
+func TestPassphrase(t *testing.T) {
+	strField := func(name string, num int) []byte {
+		return fBytes(2, fStr(1, name), fVarint(3, uint64(num)), fVarint(5, 9))
+	}
+	types := dFile("sc/game/telemetry/v1/types.proto", fStr(2, "sc.game.telemetry.v1"),
+		dMsg("ActorVitals", dField("health", 1)), fStr(12, "proto3"))
+	api := dFile("sc/game/telemetry/v1/api.proto",
+		dMsg("TelemetryStreamRequest", strField("client_name", 1), strField("passphrase", 2)))
+	junk := bytes.Repeat([]byte{0x90, 0xff, 0x13, 0x00}, 5000)
+	exe := bytes.Join([][]byte{junk, types, junk, api, []byte("\x00x-sc-telemetry-passphrase\x00"), junk}, nil)
+	p := filepath.Join(t.TempDir(), "StarCitizen.exe")
+	_ = os.WriteFile(p, exe, 0o644)
+	s, err := schemaFromExe(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.AuthKeys) != 1 || s.AuthKeys[0] != "x-sc-telemetry-passphrase" {
+		t.Fatalf("auth keys: %v", s.AuthKeys)
+	}
+	current.Store(mergeSchema(builtinSchema, s))
+	defer current.Store(nil)
+
+	body := requestBody("open-sesame")
+	want := append([]byte{0, 0, 0, 0, 13}, fStr(2, "open-sesame")...) // only the passphrase field, not client_name
+	if !bytes.Equal(body, want) {
+		t.Fatalf("body % x", body)
+	}
+	if b := requestBody(""); !bytes.Equal(b, []byte{0, 0, 0, 0, 0}) {
+		t.Fatalf("empty body % x", b)
+	}
+	h := authHeaders("open-sesame")
+	if h["x-sc-telemetry-passphrase"] != "open-sesame" || h["authorization"] != "Bearer open-sesame" {
+		t.Fatalf("headers %v", h)
+	}
+	if len(authHeaders("")) != 0 {
+		t.Fatal("no passphrase, no headers")
+	}
+	if grpcErr("x", "16", "") != errNeedPassphrase || grpcErr("x", "14", "") == errNeedPassphrase {
+		t.Fatal("grpcErr")
+	}
+}

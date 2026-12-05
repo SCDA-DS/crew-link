@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"time"
 )
 
@@ -37,15 +38,62 @@ func portOpen(port int) bool {
 	return true
 }
 
+// errNeedPassphrase means the game refused the stream: 5.0+ asks apps for the passphrase shown in its settings menu.
+var errNeedPassphrase = errors.New("the game asked for its telemetry passphrase")
+
+// authFieldRe picks the string field in TelemetryStreamRequest that carries the passphrase, whatever CIG names it.
+var authFieldRe = regexp.MustCompile(`(?i)pass|secret|token|auth|key`)
+
+// requestBody frames a TelemetryStreamRequest. With no passphrase (4.10) it's empty; with one, the passphrase goes into
+// any auth-looking string field the game's own schema declares.
+func requestBody(pass string) []byte {
+	var msg []byte
+	if pass != "" {
+		fields := sch().msg("TelemetryStreamRequest")
+		for _, name := range sch().Strings["TelemetryStreamRequest"] {
+			if num := fields[name]; num > 0 && authFieldRe.MatchString(name) {
+				msg = binary.AppendUvarint(msg, uint64(num)<<3|2)
+				msg = binary.AppendUvarint(msg, uint64(len(pass)))
+				msg = append(msg, pass...)
+			}
+		}
+	}
+	out := make([]byte, 5, 5+len(msg))
+	binary.BigEndian.PutUint32(out[1:], uint32(len(msg)))
+	return append(out, msg...)
+}
+
+// authHeaders are the gRPC metadata keys the passphrase is sent under: common names plus any found in the exe.
+func authHeaders(pass string) map[string]string {
+	h := map[string]string{}
+	if pass == "" {
+		return h
+	}
+	h["authorization"] = "Bearer " + pass
+	for _, k := range append([]string{"passphrase", "x-passphrase", "telemetry-passphrase"}, sch().AuthKeys...) {
+		h[k] = pass
+	}
+	return h
+}
+
+func grpcErr(where, status, message string) error {
+	if status == "16" || status == "7" { // UNAUTHENTICATED, PERMISSION_DENIED
+		return errNeedPassphrase
+	}
+	return fmt.Errorf("%s: grpc-status %s %s", where, status, message)
+}
+
 // streamTelemetry opens TelemetryStream and calls onFrame for each message until ctx ends or the stream breaks.
-func streamTelemetry(ctx context.Context, client *http.Client, port int, onFrame func([]byte)) error {
-	empty := []byte{0, 0, 0, 0, 0} // uncompressed, zero-length TelemetryStreamRequest
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d%s", port, streamPath), bytes.NewReader(empty))
+func streamTelemetry(ctx context.Context, client *http.Client, port int, pass string, onFrame func([]byte)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d%s", port, streamPath), bytes.NewReader(requestBody(pass)))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/grpc")
 	req.Header.Set("TE", "trailers")
+	for k, v := range authHeaders(pass) {
+		req.Header.Set(k, v)
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return err
@@ -55,11 +103,11 @@ func streamTelemetry(ctx context.Context, client *http.Client, port int, onFrame
 		return fmt.Errorf("telemetry server answered HTTP %d", res.StatusCode)
 	}
 	if s := res.Header.Get("Grpc-Status"); s != "" && s != "0" {
-		return fmt.Errorf("telemetry server: grpc-status %s %s", s, res.Header.Get("Grpc-Message"))
+		return grpcErr("telemetry server", s, res.Header.Get("Grpc-Message"))
 	}
 	return readGRPCMessages(res.Body, onFrame, func() error {
 		if s := res.Trailer.Get("Grpc-Status"); s != "" && s != "0" {
-			return fmt.Errorf("telemetry stream ended: grpc-status %s %s", s, res.Trailer.Get("Grpc-Message"))
+			return grpcErr("telemetry stream ended", s, res.Trailer.Get("Grpc-Message"))
 		}
 		return io.EOF
 	})

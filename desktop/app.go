@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const version = "0.4.0"
+const version = "0.5.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -243,7 +243,7 @@ func (a *App) telemetryLoop(ctx context.Context) {
 			continue
 		}
 		a.set(func() { a.port, a.conn, a.connErr = port, "waiting", "" })
-		err := streamTelemetry(ctx, client, port, func(msg []byte) {
+		err := streamTelemetry(ctx, client, port, a.cfg.Get().Passphrase, func(msg []byte) {
 			fr, err := decodeFrame(msg)
 			if err != nil {
 				return
@@ -256,10 +256,16 @@ func (a *App) telemetryLoop(ctx context.Context) {
 		}
 		a.set(func() {
 			a.conn = "waiting"
+			if errors.Is(err, errNeedPassphrase) {
+				a.conn = "need_passphrase"
+			}
 			if err != nil && !errors.Is(err, context.Canceled) {
 				a.connErr = err.Error()
 			}
 		})
+		if errors.Is(err, errNeedPassphrase) {
+			sleep(ctx, 5*time.Second)
+		}
 		sleep(ctx, 2*time.Second)
 	}
 }
@@ -441,7 +447,7 @@ func (a *App) State() map[string]any {
 		"frames":     frames, "last_frame_ago": lastAgo, "read": local,
 		"payload": a.lastSent, "sent_ago": sentAgo, "sends": a.sends, "send_error": a.sendErr,
 		"linked": cfg.Token != "", "linked_to": cfg.LinkedTo, "share_org": cfg.ShareOrg, "device_name": cfg.DeviceName,
-		"share": cfg.Share, "paused": cfg.Paused, "game_dir": cfg.GameDir, "link": a.link, "events": ev, "web": a.web,
+		"share": cfg.Share, "paused": cfg.Paused, "game_dir": cfg.GameDir, "has_passphrase": cfg.Passphrase != "", "link": a.link, "events": ev, "web": a.web,
 		"schema": sch().Source, "schema_error": a.schemaErr,
 		"contract_recent": a.logw.Recent(), "contract_saved": a.logSaved, "import_msg": a.importMsg, "importing": a.importing,
 	}

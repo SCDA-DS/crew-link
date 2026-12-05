@@ -63,6 +63,13 @@
   <section>
     <h2>Game</h2>
     <div id="game"></div>
+    <details style="margin-top:10px"><summary>Game passphrase (5.0+)</summary>
+      <p class="muted small">From 5.0 the game asks apps for a passphrase. In the game's settings select <b>Game Telemetry Passphrase</b> to copy it, then paste it here. It is kept in this PC's Crew Link settings and only ever sent to the game on this PC — never to the website. If you press <b>Regenerate</b> in game, paste the new one.</p>
+      <div class="row"><input type="password" id="pass" autocomplete="off" placeholder="Paste the passphrase" style="flex:1">
+      <button onclick="run(async()=>{await api('/api/passphrase',{Passphrase:$('pass').value});$('pass').value=''})">Save</button>
+      <button onclick="run(()=>api('/api/passphrase',{Passphrase:''}))">Clear</button></div>
+      <p class="muted small" id="passState"></p>
+    </details>
   </section>
 
   <section>
@@ -149,6 +156,9 @@ function renderGame(s) {
   } else if (s.conn === 'waiting') {
     h += `<p><span class="pill warn"><span class="dot"></span>Telemetry is on — waiting for your character to spawn</span></p>`;
     if (s.conn_error) h += `<p class="muted small">${esc(s.conn_error)}</p>`;
+  } else if (s.conn === 'need_passphrase') {
+    h += `<p><span class="pill bad"><span class="dot"></span>The game wants its telemetry passphrase</span></p>
+      <p class="muted small">In Star Citizen open the settings menu, select <b>Game Telemetry Passphrase</b> to copy it, then paste it below under "Game passphrase".${s.has_passphrase ? ' The one saved here was refused — it may have been regenerated.' : ''}</p>`;
   } else if (s.conn === 'telemetry_off') {
     h += `<p><span class="pill bad"><span class="dot"></span>The game is running but its telemetry is switched off</span></p>`;
   } else if (s.conn === 'no_game') {
@@ -221,6 +231,7 @@ function renderVitals(s) {
 function render(s) {
   S = s;
   $('ver').textContent = 'v' + s.version;
+  $('passState').textContent = s.has_passphrase ? 'Saved on this PC.' : 'None saved — only needed from 5.0.';
   pill($('gamePill'), s.conn === 'connected' ? 'good' : s.conn === 'waiting' ? 'warn' : 'bad', s.conn === 'connected' ? 'In game' : s.conn === 'waiting' ? 'Waiting to spawn' : 'No game data');
   const sharing = s.linked && !s.paused && s.conn === 'connected' && s.sent_ago != null && s.sent_ago < 15;
   pill($('sharePill'), sharing ? 'good' : s.paused ? 'warn' : '', sharing ? 'Sharing' : s.paused ? 'Paused' : s.linked ? 'Not sharing' : 'Not linked');
