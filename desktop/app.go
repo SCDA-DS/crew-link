@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -196,6 +196,24 @@ func (a *App) refreshGame() {
 	go a.refreshSchema(chs)
 }
 
+// passphrase is the one pasted into Crew Link, else the one the game saved in the profile of the channel being played
+// (the channel with the newest Game.log), else any channel's.
+func (a *App) passphrase() (pass, source string) {
+	if p := a.cfg.Get().Passphrase; p != "" {
+		return p, "saved"
+	}
+	a.mu.Lock()
+	chs, cur := append([]GameChannel(nil), a.chans...), a.logChannel
+	a.mu.Unlock()
+	sort.SliceStable(chs, func(i, j int) bool { return chs[i].Name == cur && chs[j].Name != cur })
+	for _, c := range chs {
+		if p := profilePassphrase(c.Dir); p != "" {
+			return p, "profile:" + c.Name
+		}
+	}
+	return "", ""
+}
+
 func (a *App) portsToTry() []int {
 	a.mu.Lock()
 	logPort := a.logInfo.Port
@@ -243,7 +261,8 @@ func (a *App) telemetryLoop(ctx context.Context) {
 			continue
 		}
 		a.set(func() { a.port, a.conn, a.connErr = port, "waiting", "" })
-		err := streamTelemetry(ctx, client, port, a.cfg.Get().Passphrase, func(msg []byte) {
+		pass, _ := a.passphrase()
+		err := streamTelemetry(ctx, client, port, pass, func(msg []byte) {
 			fr, err := decodeFrame(msg)
 			if err != nil {
 				return
@@ -420,6 +439,7 @@ func (a *App) Unlink() {
 func (a *App) State() map[string]any {
 	frames, last, recent, local := a.tr.Snapshot()
 	cfg := a.cfg.Get()
+	_, passSource := a.passphrase()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	chs := append([]GameChannel(nil), a.chans...)
@@ -447,7 +467,7 @@ func (a *App) State() map[string]any {
 		"frames":     frames, "last_frame_ago": lastAgo, "read": local,
 		"payload": a.lastSent, "sent_ago": sentAgo, "sends": a.sends, "send_error": a.sendErr,
 		"linked": cfg.Token != "", "linked_to": cfg.LinkedTo, "share_org": cfg.ShareOrg, "device_name": cfg.DeviceName,
-		"share": cfg.Share, "paused": cfg.Paused, "game_dir": cfg.GameDir, "has_passphrase": cfg.Passphrase != "", "link": a.link, "events": ev, "web": a.web,
+		"share": cfg.Share, "paused": cfg.Paused, "game_dir": cfg.GameDir, "has_passphrase": cfg.Passphrase != "", "passphrase_source": passSource, "link": a.link, "events": ev, "web": a.web,
 		"schema": sch().Source, "schema_error": a.schemaErr,
 		"contract_recent": a.logw.Recent(), "contract_saved": a.logSaved, "import_msg": a.importMsg, "importing": a.importing,
 	}

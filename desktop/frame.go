@@ -27,6 +27,7 @@ type Contract struct {
 	Objective string `json:"objective"`
 	Done      uint64 `json:"objectives_completed"`
 	Total     uint64 `json:"objectives_total"`
+	EndsAtMs  int64  `json:"ends_at_unix_ms,omitempty"`
 }
 
 type ActorState struct {
@@ -53,6 +54,9 @@ type Quantum struct {
 	State       string  `json:"state"`
 	Destination string  `json:"destination"`
 	ETASeconds  float64 `json:"eta_seconds"`
+	Spool       float64 `json:"spool_ratio"`
+	Calibration float64 `json:"calibration_ratio"`
+	RemainingM  float64 `json:"remaining_distance_m"`
 }
 
 type Vehicle struct {
@@ -162,8 +166,10 @@ func decodeContract(b []byte) *Contract {
 			switch g.num {
 			case cd["title"]:
 				c.Title = g.str()
-			case cd["giver"]:
+			case cd["giver_name"]:
 				c.Giver = g.str()
+			case cd["ends_at_unix_ms"]:
+				c.EndsAtMs = int64(g.varint)
 			case cd["current_objective"]:
 				_ = eachField(g.bytes, func(h wireField) {
 					if h.num == co["text"] {
@@ -329,8 +335,14 @@ func decodeVehicleState(b []byte) *Vehicle {
 					q.State = sc.enum("QuantumTravelState", g.varint)
 				case qt["destination"]:
 					q.Destination = decodeLocationName(g.bytes)
-				case qt["eta"]:
+				case qt["eta_seconds"]:
 					q.ETASeconds = g.float32()
+				case qt["spool_ratio"]:
+					q.Spool = g.float32()
+				case qt["calibration_ratio"]:
+					q.Calibration = g.float32()
+				case qt["remaining_distance_m"]:
+					q.RemainingM = g.float64()
 				}
 			})
 			v.Quantum = q
@@ -352,7 +364,7 @@ func decodeFrame(b []byte) (*Frame, error) {
 				switch g.num {
 				case hd["sequence"]:
 					fr.Sequence = g.varint
-				case hd["game_time"]:
+				case hd["game_time_unix_ms"]:
 					fr.GameTimeMs = int64(g.varint)
 				}
 			})

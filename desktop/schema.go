@@ -59,12 +59,13 @@ func en(names ...string) map[uint64]string {
 	return m
 }
 
-// builtinSchema: field numbers from the 4.10 LIVE schema, plus 5.0 preview additions.
+// builtinSchema: field numbers and names from the 4.10 LIVE schema and the 5.0 PTU schema (build 5.0-13359551+,
+// checked against the descriptors embedded in its StarCitizen.exe).
 var builtinSchema = &Schema{
-	Source: "built-in (4.10 LIVE / 5.0 preview)",
+	Source: "built-in (4.10 LIVE / 5.0 PTU)",
 	Fields: map[string]map[string]int{
 		"TelemetryStreamResponse":  {"header": 1, "vehicle": 3, "weapons": 4, "events": 5, "actor": 6, "game": 9},
-		"FrameHeader":              f("sequence", "game_time"),
+		"FrameHeader":              f("sequence", "game_time_unix_ms"),
 		"Gauge":                    f("current", "max"),
 		"Availability":             f("enabled", "active"),
 		"LocationName":             f("id", "display_name"),
@@ -73,13 +74,13 @@ var builtinSchema = &Schema{
 		"ActorState":               f("locomotion", "crew_role", "seat_name", "uec_balance", "operator_mode", "location", "tracked_contract", "crime_stat", "player_name"),
 		"ActorLocation":            f("hierarchy", "jurisdiction", "armistice_zone"),
 		"ActorContract":            f("revision", "details"),
-		"ContractDetails":          f("", "title", "giver", "current_objective", "objectives_completed", "objectives_total"),
+		"ContractDetails":          f("contract_id", "title", "giver_name", "current_objective", "objectives_completed", "objectives_total", "ends_at_unix_ms"),
 		"ContractObjective":        f("text"),
 		"ActorEnvironment":         f("external_temperature", "ambient_radiation_rate", "breathable_atmosphere"),
 		"VehicleFrame":             {"state": 2},
 		"VehicleState":             f("name", "class_name", "manufacturer", "type", "lights_enabled", "doors", "annunciators", "flight", "power", "shields", "health", "master_mode", "quantum_travel"),
 		"VehicleShields":           f("level", "faces"),
-		"VehicleQuantumTravel":     f("state", "spool", "calibration", "destination", "eta", "remaining_distance"),
+		"VehicleQuantumTravel":     f("state", "spool_ratio", "calibration_ratio", "destination", "eta_seconds", "remaining_distance_m"),
 		"VehicleFlight":            f("state", "settings", "instruments"),
 		"VehicleFlightState":       f("is_landed", "gear", "vtol", "transformation"),
 		"VehicleFlightInstruments": f("speed", "hydrogen_fuel", "quantum_fuel", "g_meter", "boost", "altitude", "radar_altitude", "vertical_speed_indicator", "atmospheric_density", "heading"),
@@ -92,7 +93,7 @@ var builtinSchema = &Schema{
 	Enums: map[string]map[uint64]string{
 		"ActorLocomotionState": en("on_foot", "eva", "seated"),
 		"ActorCrewRole":        en("pilot", "gunner", "crew"),
-		"ActorOperatorMode":    en("inactive", "flight", "combat", "turret", "missile", "scanning", "mining", "quantum", "refuel", "", "salvage"),
+		"ActorOperatorMode":    en("inactive", "flight", "combat", "turret", "missile", "scanning", "mining", "quantum_navigation", "refuel", "", "salvage"),
 		"VehicleType":          en("spaceship", "ground", "gravlev", "boat"),
 		"QuantumTravelState":   en("off", "idle", "aligning", "traveling", "cooldown"),
 		"GameState":            en("front_end", "loading", "in_game"),

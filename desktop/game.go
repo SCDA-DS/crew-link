@@ -159,3 +159,26 @@ func enableTelemetry(chs []GameChannel) ([]string, error) {
 	}
 	return done, nil
 }
+
+// profilePassphraseRe finds the telemetry passphrase the game saves in the player's profile (5.0+). The game makes one
+// the first time Game Telemetry is switched on, so most players never need to paste it.
+var profilePassphraseRe = regexp.MustCompile(`<Attr\s+name="GameTelemetryPassphrase"\s+value="([^"]*)"`)
+
+var xmlUnescape = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&apos;", "'")
+
+// profilePassphrase reads the passphrase from <channel>\user\client\0\Profiles\default\attributes.xml.
+func profilePassphrase(channelDir string) string {
+	b, err := os.ReadFile(filepath.Join(channelDir, "user", "client", "0", "Profiles", "default", "attributes.xml"))
+	if err != nil {
+		return ""
+	}
+	m := profilePassphraseRe.FindSubmatch(b)
+	if m == nil {
+		return ""
+	}
+	p := strings.TrimSpace(xmlUnescape.Replace(string(m[1])))
+	if len(p) > 128 {
+		return ""
+	}
+	return p
+}

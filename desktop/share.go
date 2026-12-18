@@ -241,7 +241,14 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 			sh["warnings"] = t.vehicle.Warnings
 		}
 		if q := t.vehicle.Quantum; q != nil && q.State != "" && q.State != "off" && q.State != "idle" {
-			sh["quantum"] = map[string]any{"state": q.State, "destination": q.Destination, "eta_seconds": math.Round(q.ETASeconds)}
+			qm := map[string]any{"state": q.State, "destination": q.Destination, "eta_seconds": math.Round(q.ETASeconds)}
+			if q.RemainingM > 0 {
+				qm["remaining_km"] = math.Round(q.RemainingM / 1000)
+			}
+			if q.State == "aligning" {
+				qm["spool_pct"] = math.Round(q.Spool * 100)
+			}
+			sh["quantum"] = qm
 		}
 		p["ship"] = sh
 	}
@@ -250,7 +257,11 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 	}
 	if s.Contract && t.state != nil && t.state.Contract != nil {
 		c := t.state.Contract
-		p["contract"] = map[string]any{"title": c.Title, "objective": c.Objective, "done": c.Done, "total": c.Total}
+		cm := map[string]any{"title": c.Title, "giver": c.Giver, "objective": c.Objective, "done": c.Done, "total": c.Total}
+		if c.EndsAtMs > 0 {
+			cm["ends_at"] = c.EndsAtMs
+		}
+		p["contract"] = cm
 	}
 	if s.CrimeStat && t.state != nil {
 		p["crimestat"] = t.state.CrimeStat

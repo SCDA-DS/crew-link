@@ -139,11 +139,38 @@ func TestRealDescriptorMatchesBuiltin(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log(s.Source, len(s.Fields), "messages")
+	compareWithBuiltin(t, s)
+}
+
+// The same check straight against a game exe (or the descriptor bytes cut from one):
+// CREWLINK_REAL_EXE=path/to/StarCitizen.exe go test -run RealExe
+func TestRealExeMatchesBuiltin(t *testing.T) {
+	path := os.Getenv("CREWLINK_REAL_EXE")
+	if path == "" {
+		t.Skip("set CREWLINK_REAL_EXE to a StarCitizen.exe")
+	}
+	s, err := schemaFromExe(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log(s.Source, len(s.Fields), "messages")
+	compareWithBuiltin(t, s)
+}
+
+// compareWithBuiltin fails when a built-in field number or enum value disagrees with the game, or when a name the
+// decoders look up doesn't exist in the game's version of that message (it would silently read nothing).
+func compareWithBuiltin(t *testing.T, s *Schema) {
+	t.Helper()
 	for msg, fields := range s.Fields {
 		b := builtinSchema.Fields[msg]
 		for name, num := range fields {
 			if bn, ok := b[name]; ok && bn != num {
 				t.Errorf("%s.%s: real %d, built-in %d", msg, name, num, bn)
+			}
+		}
+		for name := range b {
+			if _, ok := fields[name]; !ok && name != "" {
+				t.Errorf("%s.%s: built-in name not in the game's schema", msg, name)
 			}
 		}
 	}
@@ -197,5 +224,21 @@ func TestPassphrase(t *testing.T) {
 	}
 	if grpcErr("x", "16", "") != errNeedPassphrase || grpcErr("x", "14", "") == errNeedPassphrase {
 		t.Fatal("grpcErr")
+	}
+}
+
+func TestProfilePassphrase(t *testing.T) {
+	dir := t.TempDir()
+	prof := filepath.Join(dir, "user", "client", "0", "Profiles", "default")
+	_ = os.MkdirAll(prof, 0o755)
+	if profilePassphrase(dir) != "" {
+		t.Fatal("no profile yet")
+	}
+	_ = os.WriteFile(filepath.Join(prof, "attributes.xml"), []byte(`<Attributes Version="1">
+ <Attr name="GameTelemetryEnabled" value="1"/>
+ <Attr name="GameTelemetryPassphrase" value="amber-falcon-drift&amp;co"/>
+</Attributes>`), 0o644)
+	if p := profilePassphrase(dir); p != "amber-falcon-drift&co" {
+		t.Fatalf("got %q", p)
 	}
 }

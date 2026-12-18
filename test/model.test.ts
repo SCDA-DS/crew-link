@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { condition, groupByShip, groupBySquad, seatLabel, shipWarnings, sortCrew, visibleRows, type LiveRow } from '../src/model';
+import { condition, contractText, groupByShip, quantumText, groupBySquad, seatLabel, shipWarnings, sortCrew, visibleRows, type LiveRow } from '../src/model';
 
 const NOW = new Date('2026-11-28T10:00:00Z').getTime();
 const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
@@ -44,5 +44,18 @@ describe('ship warnings', () => {
       { key: 'hit', label: 'Taking hits', major: true }, { key: 'shld', label: 'Shields', major: false },
     ]);
     expect(shipWarnings({})).toEqual([]);
+  });
+});
+
+describe('5.0 quantum and contract lines', () => {
+  it('formats quantum travel', () => {
+    expect(quantumText({ state: 'traveling', destination: 'Hurston', eta_seconds: 80, remaining_km: 1234000 })).toBe('Traveling → Hurston (1m 20s, 1,234,000 km)');
+    expect(quantumText({ state: 'aligning', spool_pct: 60, destination: 'ARC-L1' })).toBe('Aligning 60% → ARC-L1');
+  });
+  it('formats the tracked contract with progress, giver and time left', () => {
+    const now = 1_000_000;
+    expect(contractText({ title: 'Data Heist', objective: 'Reach the bunker', done: 2, total: 5, giver: 'Wikelo', ends_at: now + 725_000 }, now))
+      .toBe('Data Heist — Reach the bunker (2/5) · Wikelo · 12m 05s left');
+    expect(contractText({ title: 'Delivery', ends_at: now - 1 }, now)).toBe('Delivery');
   });
 });

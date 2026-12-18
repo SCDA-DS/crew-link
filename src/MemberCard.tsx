@@ -1,4 +1,4 @@
-import { CONDITION_LABEL, EVENT_LABEL, ago, ageSec, condition, seatLabel, shipWarnings, whereText, type CrewEvent, type LiveRow } from './model';
+import { CONDITION_LABEL, EVENT_LABEL, ago, ageSec, condition, contractText, quantumText, seatLabel, shipWarnings, whereText, type CrewEvent, type LiveRow } from './model';
 import { Heartbeat } from './Heartbeat';
 
 function Bar({ label, pct, tone }: { label: string; pct: number | null | undefined; tone?: string }) {
@@ -78,11 +78,11 @@ export function MemberCard({ row, name, now, open, onToggle, events, squadColor 
             {sh?.altitude != null && !sh.landed && sh.altitude > 0 && <div><dt>Altitude</dt><dd>{sh.altitude >= 10000 ? `${(sh.altitude / 1000).toFixed(1)} km` : `${Math.round(sh.altitude)} m`}</dd></div>}
             {sh?.h2_fuel_pct != null && <div><dt>H₂ fuel</dt><dd>{Math.round(sh.h2_fuel_pct)}%</dd></div>}
             {sh?.qt_fuel_pct != null && <div><dt>QT fuel</dt><dd>{Math.round(sh.qt_fuel_pct)}%</dd></div>}
-            {s.ship?.quantum?.state && <div><dt>Quantum</dt><dd>{nice(s.ship.quantum.state)}{s.ship.quantum.destination ? ` → ${s.ship.quantum.destination}` : ''}{s.ship.quantum.eta_seconds ? ` (${Math.round(s.ship.quantum.eta_seconds)}s)` : ''}</dd></div>}
+            {s.ship?.quantum?.state && <div><dt>Quantum</dt><dd>{quantumText(s.ship.quantum)}</dd></div>}
             {s.location?.path?.length ? <div className="wide"><dt>Location</dt><dd>{s.location.path.join(' › ')}{s.location.armistice ? ' · armistice' : ''}</dd></div> : null}
             {s.location?.jurisdiction && <div><dt>Jurisdiction</dt><dd>{s.location.jurisdiction}</dd></div>}
             {s.environment && <div className="wide"><dt>Outside</dt><dd>{s.environment.temp != null ? `${Math.round(s.environment.temp)}°` : ''}{s.environment.breathable === false ? ' · not breathable' : ' · breathable'}{s.environment.radiation ? ` · radiation ${s.environment.radiation}` : ''}</dd></div>}
-            {s.contract?.title && <div className="wide"><dt>Contract</dt><dd>{s.contract.title}{s.contract.objective ? ` — ${s.contract.objective}` : ''}</dd></div>}
+            {s.contract?.title && <div className="wide"><dt>Contract</dt><dd>{contractText(s.contract, Date.now())}</dd></div>}
             {s.crimestat != null && <div><dt>CrimeStat</dt><dd>{s.crimestat}</dd></div>}
           </dl>
           <h4>Recent</h4>

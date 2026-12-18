@@ -28,13 +28,13 @@ export interface CrewStatus {
   location?: { path?: string[]; jurisdiction?: string; armistice?: boolean };
   ship?: {
     name?: string; manufacturer?: string; type?: string; hull_pct?: number; shields_pct?: number;
-    quantum?: { state?: string; destination?: string; eta_seconds?: number };
+    quantum?: { state?: string; destination?: string; eta_seconds?: number; remaining_km?: number; spool_pct?: number };
     landed?: boolean; speed?: number; altitude?: number; h2_fuel_pct?: number; qt_fuel_pct?: number;
     /** warning lights that are on, e.g. "hit:major", "misl:minor" */
     warnings?: string[];
   };
   environment?: { temp?: number; radiation?: number; breathable?: boolean };
-  contract?: { title?: string; objective?: string; done?: number; total?: number };
+  contract?: { title?: string; giver?: string; objective?: string; done?: number; total?: number; ends_at?: number };
   crimestat?: number;
 }
 
@@ -153,4 +153,32 @@ export function shipWarnings(s: CrewStatus): { key: string; label: string; major
     .map((w) => { const [key, sev] = w.split(':'); return { key, label: WARNING_LABEL[key] ?? key, major: sev === 'major' }; })
     .filter((w) => w.key !== 'prox' || w.major)
     .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+}
+
+/** "12s", "4m 05s", "1h 20m" — for quantum ETAs and contract time left. */
+export function duration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
+/** Quantum line: "Traveling → Hurston (1m 20s, 1,234,000 km)" or "Aligning 60% → …". */
+export function quantumText(q: NonNullable<NonNullable<CrewStatus['ship']>['quantum']>): string {
+  const state = (q.state ?? '').replace(/_/g, ' ');
+  let t = state.charAt(0).toUpperCase() + state.slice(1);
+  if (q.state === 'aligning' && q.spool_pct != null) t += ` ${q.spool_pct}%`;
+  if (q.destination) t += ` → ${q.destination}`;
+  const extra = [q.eta_seconds ? duration(q.eta_seconds) : '', q.remaining_km ? `${q.remaining_km.toLocaleString()} km` : ''].filter(Boolean);
+  return extra.length ? `${t} (${extra.join(', ')})` : t;
+}
+
+/** Contract line: "Title — objective (2/5) · Giver · 12m left". */
+export function contractText(c: NonNullable<CrewStatus['contract']>, nowMs: number): string {
+  let t = c.title ?? '';
+  if (c.objective) t += ` — ${c.objective}`;
+  if (c.total) t += ` (${c.done ?? 0}/${c.total})`;
+  if (c.giver) t += ` · ${c.giver}`;
+  if (c.ends_at && c.ends_at > nowMs) t += ` · ${duration((c.ends_at - nowMs) / 1000)} left`;
+  return t;
 }

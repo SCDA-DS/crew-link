@@ -16,10 +16,14 @@ Two parts in this repo:
    `server.game.telemetry.enabled=1` on 5.0+ (the `GRPC_CLIENT_SERVER_ENABLED=true` env var also works on 4.10). The app's
    **Turn on telemetry** button adds both lines and the env var. 4.10's feed carries vitals, locomotion/seat, environment and
    events only, so the app reads three facts from Game.log as a fallback: handle, jurisdiction entered, armistice.
-   From 5.0 the game asks apps for a **telemetry passphrase** (settings → Game Telemetry Passphrase). The player pastes it
-   into the app; it is kept in `%APPDATA%\CrewLink\config.json` and sent only to the game on 127.0.0.1 — inside any
-   auth-named string field of `TelemetryStreamRequest` (read from the exe's schema) and as gRPC metadata. A refusal
-   (UNAUTHENTICATED) shows as "needs the game's passphrase".
+   From 5.0 the game asks apps for a **telemetry passphrase** (Options → FOIP → Game Telemetry), sent as
+   `authorization: Bearer <passphrase>` (confirmed against the 5.0 PTU exe). The game generates one and saves it in the
+   profile (`user\client\0\Profiles\default\attributes.xml`, `GameTelemetryPassphrase`); the app reads it from there,
+   or uses one pasted into the app (`%APPDATA%\CrewLink\config.json`). It is only ever sent to the game on 127.0.0.1.
+   A refusal (UNAUTHENTICATED) shows as "needs the game's passphrase". 5.0 also adds location, player name, CrimeStat,
+   operator mode, quantum travel and the tracked contract to the feed, which replace the Game.log fallbacks.
+   The built-in schema matches the 5.0 PTU descriptors; check a new build with
+   `CREWLINK_REAL_EXE=…\StarCitizen.exe go test -run RealExe` in `desktop/`.
 2. The app gets a random device token. The player approves a one-time code on `/#link=CODE` while signed in with
    Discord; only the token's SHA-256 is stored (`crew.devices`). The app never sees a Supabase or Discord login.
 3. The app reads the telemetry schema embedded in `StarCitizen.exe` (cached per exe build) and decodes fields **by
