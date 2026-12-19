@@ -27,6 +27,9 @@ Two parts in this repo:
    game lists in `ListTriggerableActions`, with favourites. An action is sent only when the player presses a button on
    that page — never from the website, telemetry, a timer or a loop (Developer Terms §4) — and only actions the game
    offers. Needs Options → FOIP → Game Telemetry Actions. Nothing about controls is sent online.
+   **Ship dashboard:** speed, altitude, vertical speed, heading, G, hull, shields (with faces), fuel, boost, the ten
+   warning lamps, power, flight assists, master mode, quantum travel and weapons — decoded from the feed and shown only
+   on the app's page and the paired tablet (`/api/ship`), never sent online.
    **Tablet access (opt-in):** a second page on the home network (port 47912) with only the Ship controls. Devices pair
    with a 6-digit code from the PC page (5 minutes, 5 tries, one device per code) and get a random token cookie
    (HttpOnly, SameSite=Strict; only its SHA-256 is stored). Only private addresses are answered; devices can be removed.

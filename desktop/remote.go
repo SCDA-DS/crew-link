@@ -40,6 +40,12 @@ var controlsJS []byte
 //go:embed ui/controls.css
 var controlsCSS []byte
 
+//go:embed ui/dash.js
+var dashJS []byte
+
+//go:embed ui/dash.css
+var dashCSS []byte
+
 // RemoteDevice is a paired tablet or phone. Only the token's hash is kept.
 type RemoteDevice struct {
 	ID    string    `json:"id"`
@@ -209,6 +215,14 @@ func serveAsset(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		_, _ = w.Write(controlsCSS)
 	})
+	mux.HandleFunc("GET /dash.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(dashJS)
+	})
+	mux.HandleFunc("GET /dash.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		_, _ = w.Write(dashCSS)
+	})
 }
 
 // remoteHandler serves the tablet page. Changes need the X-CrewLink header, a same-origin request and a paired device.
@@ -234,6 +248,13 @@ func (a *App) remoteHandler() http.Handler {
 			return
 		}
 		writeJSON(w, a.Controls())
+	})
+	mux.HandleFunc("GET /api/ship", func(w http.ResponseWriter, r *http.Request) {
+		if a.pairedDevice(r) == nil {
+			http.Error(w, `{"error":"not paired"}`, http.StatusUnauthorized)
+			return
+		}
+		writeJSON(w, a.Dashboard())
 	})
 	post := func(path string, needPaired bool, fn func(w http.ResponseWriter, r *http.Request) (any, error)) {
 		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {

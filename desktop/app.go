@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.8.2"
+const version = "0.9.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -55,6 +55,7 @@ type App struct {
 	update     updateState
 	remote     *remoteHub
 	acts       *actionBook
+	dash       dashBook
 	actsClient *http.Client
 }
 
@@ -275,6 +276,7 @@ func (a *App) telemetryLoop(ctx context.Context) {
 			now := time.Now()
 			a.tr.Apply(fr, now)
 			a.acts.setFrame(msg, now)
+			a.dash.set(msg, now)
 			a.set(func() { a.conn = "connected" })
 		})
 		if ctx.Err() != nil {

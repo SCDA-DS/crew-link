@@ -212,7 +212,7 @@ func TestContextForControls(t *testing.T) {
 	if c := tr.Context(now); c["mode"] != "ship" || c["operator"] != "mining" || c["vehicle"] != "Prospector" {
 		t.Fatalf("mining: %v", c)
 	}
-	if tr.Context(now.Add(5*time.Second))["mode"] != "" {
+	if tr.Context(now.Add(5 * time.Second))["mode"] != "" {
 		t.Fatal("stale data should give no context")
 	}
 }

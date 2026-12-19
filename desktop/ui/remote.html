@@ -23,14 +23,19 @@
   .pair input { width:100%; margin:6px 0 10px; }
   #code { font:700 28px/1 ui-monospace, Consolas, monospace; letter-spacing:.3em; text-align:center; }
   details summary { cursor:pointer; color:var(--muted); margin:10px 0 6px; }
+  .seg { display:flex; border:1px solid var(--line2); border-radius:10px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; padding:8px 16px; background:transparent; }
+  .seg button.active { background:#123b3a; color:#c8fffb; }
+  .dcard b { font-size:30px; } .dcard.big b { font-size:40px; }
   /* bigger, touch-friendly buttons than on the PC */
   .tiles { grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)) !important; gap:10px !important; }
   .tile { min-height:84px !important; font-size:16px; }
 </style>
 <link rel="stylesheet" href="/controls.css">
+<link rel="stylesheet" href="/dash.css">
 </head>
 <body>
-<header><h1>Crew Link</h1><span class="muted small" id="who"></span><span class="sp"></span><span class="muted small">Ship controls</span></header>
+<header><h1>Crew Link</h1><span class="muted small" id="who"></span><span class="sp"></span><div class="seg" id="viewSeg" hidden><button data-view="dash">Dashboard</button><button data-view="ctl">Controls</button></div></header>
 <main>
   <div id="pairBox" class="pair" hidden>
     <h2 style="margin:0 0 6px;font-size:17px">Pair this device</h2>
@@ -40,6 +45,7 @@
     <button class="primary" id="pairBtn" style="width:100%">Pair</button>
     <p id="pairMsg" class="small err"></p>
   </div>
+  <div id="dashSec" hidden><div id="dash"></div></div>
   <div id="ctlSec" hidden>
     <div class="ctlbar"><span class="ctx" id="ctlCtx"></span><span class="sp"></span><input type="text" id="ctlSearch" placeholder="Search actions"><button class="toggle" id="ctlAll" title="Show tabs for both ship and on foot">Show all</button></div>
     <div id="ctlMsg" class="small"></div>
@@ -50,9 +56,17 @@
 <script>
 const $ = (id) => document.getElementById(id);
 async function me() { return (await fetch('/api/remote/me', { cache: 'no-store' })).json(); }
+function view(v) {
+  try { localStorage.setItem('crewlink.view', v); } catch {}
+  $('dashSec').hidden = v !== 'dash'; $('ctlSec').hidden = v !== 'ctl';
+  for (const b of $('viewSeg').querySelectorAll('button')) b.classList.toggle('active', b.dataset.view === v);
+}
 function start(name) {
-  $('pairBox').hidden = true; $('ctlSec').hidden = false; $('who').textContent = name ? '· ' + name : '';
-  const s = document.createElement('script'); s.src = '/controls.js'; document.body.appendChild(s);
+  $('pairBox').hidden = true; $('viewSeg').hidden = false; $('who').textContent = name ? '· ' + name : '';
+  let v = 'ctl'; try { v = localStorage.getItem('crewlink.view') || 'ctl'; } catch {}
+  view(v);
+  $('viewSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) view(b.dataset.view); });
+  for (const src of ['/controls.js', '/dash.js']) { const s = document.createElement('script'); s.src = src; document.body.appendChild(s); }
 }
 $('pairBtn').addEventListener('click', async () => {
   $('pairMsg').textContent = '';

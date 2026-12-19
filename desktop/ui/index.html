@@ -51,6 +51,7 @@
   .never { border-left:3px solid var(--gold); padding:6px 10px; background:#1a1710; border-radius:6px; font-size:13px; }
 </style>
 <link rel="stylesheet" href="/controls.css">
+<link rel="stylesheet" href="/dash.css">
 </head>
 <body>
 <header>
@@ -89,6 +90,12 @@
       <button class="ok" onclick="api('/api/medic',{On:false})">✓ I'm OK</button>
     </div>
     <div id="vitals"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Ship dashboard</h2>
+    <p class="muted small">Live from the game while you're seated in a ship — only on this PC (and your paired tablet), never sent online.</p>
+    <div id="dash"></div>
   </section>
 
   <section class="wide" id="ctlSec">
@@ -300,5 +307,6 @@ setInterval(() => { if (document.activeElement?.tagName !== 'INPUT') refresh(); 
 
 </script>
 <script src="/controls.js"></script>
+<script src="/dash.js"></script>
 </body>
 </html>

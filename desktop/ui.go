@@ -29,6 +29,7 @@ func (a *App) handler() http.Handler {
 	serveAsset(mux)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.State()) })
 	mux.HandleFunc("GET /api/controls", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Controls()) })
+	mux.HandleFunc("GET /api/ship", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Dashboard()) })
 
 	post := func(path string, fn func(r *http.Request) (any, error)) {
 		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
