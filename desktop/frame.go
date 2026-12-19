@@ -22,12 +22,16 @@ type Vitals struct {
 }
 
 type Contract struct {
-	Title     string `json:"title"`
-	Giver     string `json:"giver"`
-	Objective string `json:"objective"`
-	Done      uint64 `json:"objectives_completed"`
-	Total     uint64 `json:"objectives_total"`
-	EndsAtMs  int64  `json:"ends_at_unix_ms,omitempty"`
+	// Revision changes whenever the contract or its progress changes. The game sends the details only on the frame
+	// where the revision changes (SDK 5.0: "keep the last received details until the revision changes").
+	Revision   uint64 `json:"revision"`
+	HasDetails bool   `json:"-"`
+	Title      string `json:"title"`
+	Giver      string `json:"giver"`
+	Objective  string `json:"objective"`
+	Done       uint64 `json:"objectives_completed"`
+	Total      uint64 `json:"objectives_total"`
+	EndsAtMs   int64  `json:"ends_at_unix_ms,omitempty"`
 }
 
 type ActorState struct {
@@ -156,12 +160,15 @@ func decodeVitals(b []byte) *Vitals {
 func decodeContract(b []byte) *Contract {
 	s := sch()
 	ac, cd, co := s.msg("ActorContract"), s.msg("ContractDetails"), s.msg("ContractObjective")
-	var c *Contract
+	c := &Contract{}
 	_ = eachField(b, func(f wireField) {
+		if f.num == ac["revision"] {
+			c.Revision = f.varint
+		}
 		if f.num != ac["details"] {
 			return
 		}
-		c = &Contract{}
+		c.HasDetails = true
 		_ = eachField(f.bytes, func(g wireField) {
 			switch g.num {
 			case cd["title"]:

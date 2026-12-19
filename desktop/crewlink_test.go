@@ -513,7 +513,7 @@ func TestStreamRefusedWithoutPassphrase(t *testing.T) {
 	p.SetUnencryptedHTTP2(true)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/grpc")
-		if r.Header.Get("passphrase") != "abc" {
+		if r.Header.Get("authorization") != "Bearer abc" {
 			w.Header().Set("Grpc-Status", "16")
 			w.Header().Set("Grpc-Message", "bad passphrase")
 			return
@@ -530,5 +530,25 @@ func TestStreamRefusedWithoutPassphrase(t *testing.T) {
 	}
 	if err := streamTelemetry(context.Background(), newH2CClient(), port, "abc", func([]byte) {}); err != io.EOF {
 		t.Fatalf("with passphrase: %v", err)
+	}
+}
+
+// SDK 5.0: tracked-contract details arrive only when the revision changes; later frames repeat just the revision.
+func TestContractKeptUntilRevisionChanges(t *testing.T) {
+	tr, now := newTracker(), time.Now()
+	full := &Frame{State: &ActorState{Contract: &Contract{Revision: 3, HasDetails: true, Title: "Data Heist", Done: 1, Total: 4}}}
+	tr.Apply(full, now)
+	tr.Apply(&Frame{State: &ActorState{Contract: &Contract{Revision: 3}}}, now)
+	c, _ := tr.Payload(ShareGroups{Contract: true}, now)["contract"].(map[string]any)
+	if c == nil || c["title"] != "Data Heist" {
+		t.Fatalf("details lost on a revision-only frame: %v", c)
+	}
+	tr.Apply(&Frame{State: &ActorState{Contract: &Contract{Revision: 4}}}, now) // new revision, details not yet here
+	if tr.Payload(ShareGroups{Contract: true}, now)["contract"] != nil {
+		t.Fatal("stale details shown for a newer revision")
+	}
+	tr.Apply(&Frame{State: &ActorState{}}, now) // no tracked contract any more
+	if tr.Payload(ShareGroups{Contract: true}, now)["contract"] != nil {
+		t.Fatal("contract kept after it was untracked")
 	}
 }

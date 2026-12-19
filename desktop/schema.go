@@ -12,8 +12,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"strings"
 	"sync/atomic"
 )
@@ -24,8 +22,6 @@ type Schema struct {
 	Source string                       `json:"source"`
 	// Strings lists each message's string fields, so a passphrase field in the stream request is found by name.
 	Strings map[string][]string `json:"strings,omitempty"`
-	// AuthKeys are lower-case names in the exe that look like gRPC metadata keys for the telemetry passphrase (5.0+).
-	AuthKeys []string `json:"auth_keys,omitempty"`
 }
 
 func (s *Schema) msg(name string) map[string]int { return s.Fields[name] }
@@ -252,10 +248,6 @@ func parseFileDescriptor(b []byte, s *Schema) (name string, ok bool) {
 	return name, strings.HasPrefix(name, protoPrefix)
 }
 
-// authKeyRe finds NUL-terminated lower-case names such as "x-telemetry-passphrase" — the likely gRPC metadata key the
-// 5.0 telemetry server checks. Sending a few extra candidate headers is harmless; the server ignores ones it doesn't use.
-var authKeyRe = regexp.MustCompile(`\x00([a-z][a-z0-9_-]{0,30}passphrase[a-z0-9_-]{0,20})\x00`)
-
 // schemaFromExe scans StarCitizen.exe for the embedded telemetry .proto descriptors.
 func schemaFromExe(exe string) (*Schema, error) {
 	fh, err := os.Open(exe)
@@ -270,18 +262,12 @@ func schemaFromExe(exe string) (*Schema, error) {
 	buf := make([]byte, chunk+overlap)
 	var off int64
 	files := map[string]bool{}
-	keys := map[string]bool{}
 	for {
 		n, err := fh.ReadAt(buf, off)
 		if n == 0 && err != nil {
 			break
 		}
 		data := buf[:n]
-		for _, m := range authKeyRe.FindAllSubmatch(data, -1) {
-			if len(keys) < 8 {
-				keys[string(m[1])] = true
-			}
-		}
 		for i := 0; ; {
 			j := bytes.Index(data[i:], needle)
 			if j < 0 {
@@ -317,17 +303,13 @@ func schemaFromExe(exe string) (*Schema, error) {
 		names = append(names, filepath.Base(k))
 	}
 	s.Source = fmt.Sprintf("read from %s (%s)", filepath.Base(exe), strings.Join(names, ", "))
-	for k := range keys {
-		s.AuthKeys = append(s.AuthKeys, k)
-	}
-	sort.Strings(s.AuthKeys)
 	return s, nil
 }
 
 // mergeSchema keeps built-in entries for anything the exe didn't describe.
 func mergeSchema(base, over *Schema) *Schema {
 	out := &Schema{Fields: map[string]map[string]int{}, Enums: map[string]map[uint64]string{}, Source: over.Source,
-		Strings: over.Strings, AuthKeys: over.AuthKeys}
+		Strings: over.Strings}
 	for k, v := range base.Fields {
 		out.Fields[k] = v
 	}

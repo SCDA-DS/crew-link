@@ -92,6 +92,11 @@ func (t *Tracker) Apply(fr *Frame, now time.Time) {
 		t.vitals = fr.Vitals
 	}
 	if fr.State != nil {
+		// A frame that only repeats the contract revision keeps the details we already have for it.
+		if c := fr.State.Contract; c != nil && !c.HasDetails && t.state != nil && t.state.Contract != nil &&
+			t.state.Contract.Revision == c.Revision {
+			fr.State.Contract = t.state.Contract
+		}
 		t.state = fr.State
 	}
 	if fr.Environment != nil {
@@ -255,7 +260,7 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 	if s.Environment && t.env != nil {
 		p["environment"] = map[string]any{"temp": round1(t.env.ExternalTemp), "radiation": round1(t.env.Radiation), "breathable": t.env.Breathable}
 	}
-	if s.Contract && t.state != nil && t.state.Contract != nil {
+	if s.Contract && t.state != nil && t.state.Contract != nil && t.state.Contract.HasDetails {
 		c := t.state.Contract
 		cm := map[string]any{"title": c.Title, "giver": c.Giver, "objective": c.Objective, "done": c.Done, "total": c.Total}
 		if c.EndsAtMs > 0 {

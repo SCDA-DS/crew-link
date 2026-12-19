@@ -17,12 +17,13 @@ Two parts in this repo:
    **Turn on telemetry** button adds both lines and the env var. 4.10's feed carries vitals, locomotion/seat, environment and
    events only, so the app reads three facts from Game.log as a fallback: handle, jurisdiction entered, armistice.
    From 5.0 the game asks apps for a **telemetry passphrase** (Options → FOIP → Game Telemetry), sent as
-   `authorization: Bearer <passphrase>` (confirmed against the 5.0 PTU exe). The game generates one and saves it in the
+   `authorization: Bearer <passphrase>` (official SDK 5.0: developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/). The game generates one and saves it in the
    profile (`user\client\0\Profiles\default\attributes.xml`, `GameTelemetryPassphrase`); the app reads it from there,
    or uses one pasted into the app (`%APPDATA%\CrewLink\config.json`). It is only ever sent to the game on 127.0.0.1.
    A refusal (UNAUTHENTICATED) shows as "needs the game's passphrase". 5.0 also adds location, player name, CrimeStat,
    operator mode, quantum travel and the tracked contract to the feed, which replace the Game.log fallbacks.
-   The built-in schema matches the 5.0 PTU descriptors; check a new build with
+   The tracked contract's details arrive only when its revision changes; the app keeps the last ones until then.
+   The built-in schema matches the 5.0 PTU descriptors and CIG's SDK 5.0.4 protos; check a new build with
    `CREWLINK_REAL_EXE=…\StarCitizen.exe go test -run RealExe` in `desktop/`.
 2. The app gets a random device token. The player approves a one-time code on `/#link=CODE` while signed in with
    Discord; only the token's SHA-256 is stored (`crew.devices`). The app never sees a Supabase or Discord login.
