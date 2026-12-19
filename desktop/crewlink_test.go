@@ -552,3 +552,19 @@ func TestContractKeptUntilRevisionChanges(t *testing.T) {
 		t.Fatal("contract kept after it was untracked")
 	}
 }
+
+// The respawn event can be missed: living vitals a little after a death mean the player respawned.
+func TestRespawnWithoutEvent(t *testing.T) {
+	tr, t0 := newTracker(), time.Now()
+	g := func(v float64) *Vitals { return &Vitals{Health: &Gauge{Current: v, Max: 100}} }
+	tr.Apply(&Frame{Vitals: g(80)}, t0)
+	tr.Apply(&Frame{Vitals: g(0), Events: []string{"dead"}}, t0.Add(time.Second))
+	tr.Apply(&Frame{Vitals: g(0)}, t0.Add(4*time.Second)) // still dead
+	if tr.Payload(defaultShare(), t0)["life"] != "dead" {
+		t.Fatal("should still be dead")
+	}
+	tr.Apply(&Frame{Vitals: g(100)}, t0.Add(40*time.Second)) // in a med bed, no respawn event
+	if l := tr.Payload(defaultShare(), t0)["life"]; l != "alive" {
+		t.Fatalf("after respawn: %v", l)
+	}
+}

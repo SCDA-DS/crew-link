@@ -41,6 +41,7 @@ type Tracker struct {
 	menuOpen     bool
 	life         string // alive, downed, dead
 	downedHealth float64
+	vitalsAt     time.Time // when the last vitals arrived
 	lifeSince    time.Time
 	medic        bool // player pressed "Need medic"
 	lastFrame    time.Time
@@ -89,7 +90,7 @@ func (t *Tracker) Apply(fr *Frame, now time.Time) {
 	t.lastFrame = now
 	t.frames++
 	if fr.Vitals != nil {
-		t.vitals = fr.Vitals
+		t.vitals, t.vitalsAt = fr.Vitals, now
 	}
 	if fr.State != nil {
 		// A frame that only repeats the contract revision keeps the details we already have for it.
@@ -129,6 +130,13 @@ func (t *Tracker) Apply(fr *Frame, now time.Time) {
 		case "enter_seat", "leave_seat":
 			t.addEvent(ev, nil, now)
 		}
+	}
+	// The respawn event can be missed (the game may pause the feed while it loads you in at a med bed). Living
+	// vitals arriving a little after the death mean you've respawned.
+	if t.life == "dead" && fr.Vitals != nil && t.vitals.Health != nil && t.vitals.Health.Current > 0 &&
+		now.Sub(t.lifeSince) > 2*time.Second {
+		t.life, t.lifeSince, t.medic = "alive", now, false
+		t.addEvent("respawn", t.where(), now)
 	}
 	// No "revived" event exists: if a downed player's health climbs clearly, treat them as back up.
 	if t.life == "downed" && t.vitals != nil && t.vitals.Health != nil && t.vitals.Health.Current >= t.downedHealth+10 {
