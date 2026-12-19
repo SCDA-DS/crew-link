@@ -7,3 +7,6 @@ out=../public/download
 mkdir -p "$out"
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-H windowsgui -s -w -buildid=" -o "$out/CrewLink.exe" .
 ( cd "$out" && sha256sum CrewLink.exe > CrewLink.exe.sha256 && cat CrewLink.exe.sha256 )
+ver=$(sed -n 's/^const version = "\(.*\)"/\1/p' app.go)
+sha=$(cut -d' ' -f1 "$out/CrewLink.exe.sha256")
+printf '{"version":"%s","sha256":"%s","file":"CrewLink.exe"}\n' "$ver" "$sha" > "$out/version.json"

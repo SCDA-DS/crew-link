@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.7.0"
+const version = "0.8.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -52,6 +52,8 @@ type App struct {
 	logSaved   int    // contract log entries saved this session
 	importMsg  string // status of "import old logs"
 	importing  bool
+	update     updateState
+	remote     *remoteHub
 	acts       *actionBook
 	actsClient *http.Client
 }
@@ -173,7 +175,7 @@ func (a *App) logLoop(ctx context.Context) {
 }
 
 func newApp(cfg *ConfigStore, supa *Supa) *App {
-	return &App{cfg: cfg, supa: supa, tr: newTracker(), acts: newActionBook(), actsClient: newH2CClient(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
+	return &App{cfg: cfg, supa: supa, tr: newTracker(), remote: &remoteHub{}, acts: newActionBook(), actsClient: newH2CClient(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
 }
 
 func (a *App) set(fn func()) {
@@ -466,7 +468,7 @@ func (a *App) State() map[string]any {
 		sentAgo = time.Since(a.lastSentAt).Seconds()
 	}
 	return map[string]any{
-		"version": version, "conn": a.conn, "conn_error": a.connErr, "port": a.port,
+		"version": version, "update": a.update, "remote": a.remoteState(), "conn": a.conn, "conn_error": a.connErr, "port": a.port,
 		"channels": chs, "user_cfg_on": cfgOn, "game_log": a.logInfo, "game_log_channel": a.logChannel,
 		"env_var_on": os.Getenv("GRPC_CLIENT_SERVER_ENABLED") == "true",
 		"frames":     frames, "last_frame_ago": lastAgo, "read": local,

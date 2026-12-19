@@ -22,6 +22,9 @@ type Config struct {
 	Passphrase string `json:"passphrase,omitempty"`
 	// Favourites are game actions pinned to the top of the Ship controls panel.
 	Favourites []string `json:"favourites,omitempty"`
+	// Remote lets paired tablets/phones on the home network use the Ship controls page.
+	Remote        bool           `json:"remote,omitempty"`
+	RemoteDevices []RemoteDevice `json:"remote_devices,omitempty"`
 }
 
 type ConfigStore struct {

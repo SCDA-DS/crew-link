@@ -26,6 +26,7 @@ func (a *App) handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'")
 		_, _ = w.Write(indexHTML)
 	})
+	serveAsset(mux)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.State()) })
 	mux.HandleFunc("GET /api/controls", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Controls()) })
 
@@ -128,6 +129,26 @@ func (a *App) handler() http.Handler {
 			return nil, err
 		}
 		return nil, a.ToggleFavourite(b.Name, b.On)
+	})
+	post("/api/update/check", func(r *http.Request) (any, error) { a.checkUpdate(r.Context()); return nil, nil })
+	post("/api/update/apply", func(r *http.Request) (any, error) { return nil, a.ApplyUpdate() })
+	post("/api/remote", func(r *http.Request) (any, error) {
+		var b struct{ On bool }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		return nil, a.cfg.Update(func(c *Config) { c.Remote = b.On })
+	})
+	post("/api/remote/code", func(r *http.Request) (any, error) {
+		code, err := a.NewPairingCode()
+		return map[string]string{"code": code}, err
+	})
+	post("/api/remote/remove", func(r *http.Request) (any, error) {
+		var b struct{ ID string }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		return nil, a.RemoveDevice(b.ID)
 	})
 	post("/api/import-logs", func(r *http.Request) (any, error) { return nil, a.ImportOldLogs() })
 	post("/api/open-web", func(r *http.Request) (any, error) { a.openURL(a.web); return nil, nil })
