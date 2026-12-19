@@ -513,6 +513,7 @@ func (a *App) Controls() map[string]any {
 		"controls":   ctls,
 		"actions":    k.list,
 		"favourites": a.cfg.Get().Favourites,
+		"context":    a.tr.Context(time.Now()),
 	}
 }
 

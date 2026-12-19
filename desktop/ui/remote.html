@@ -41,12 +41,10 @@
     <p id="pairMsg" class="small err"></p>
   </div>
   <div id="ctlSec" hidden>
+    <div class="ctlbar"><span class="ctx" id="ctlCtx"></span><span class="sp"></span><input type="text" id="ctlSearch" placeholder="Search actions"><button class="toggle" id="ctlAll" title="Show tabs for both ship and on foot">Show all</button></div>
     <div id="ctlMsg" class="small"></div>
-    <div id="ctlGroups"></div>
-    <details id="allDet"><summary>All game actions (<span id="allCount">0</span>)</summary>
-      <input type="text" id="actSearch" placeholder="Search actions" style="width:100%;margin:6px 0">
-      <div id="allActs"></div>
-    </details>
+    <div class="ctabs" id="ctlTabs"></div>
+    <div id="ctlGrid"></div>
   </div>
 </main>
 <script>

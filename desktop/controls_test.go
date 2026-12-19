@@ -198,3 +198,21 @@ func TestFavourites(t *testing.T) {
 		t.Fatalf("%v", f)
 	}
 }
+
+func TestContextForControls(t *testing.T) {
+	tr, now := newTracker(), time.Now()
+	if tr.Context(now)["mode"] != "" {
+		t.Fatal("no data yet")
+	}
+	tr.Apply(&Frame{State: &ActorState{Locomotion: "on_foot"}}, now)
+	if c := tr.Context(now); c["mode"] != "foot" {
+		t.Fatalf("on foot: %v", c)
+	}
+	tr.Apply(&Frame{State: &ActorState{Locomotion: "seated", CrewRole: "pilot", OperatorMode: "mining"}, HasVehicle: true, Vehicle: &Vehicle{Name: "Prospector"}}, now)
+	if c := tr.Context(now); c["mode"] != "ship" || c["operator"] != "mining" || c["vehicle"] != "Prospector" {
+		t.Fatalf("mining: %v", c)
+	}
+	if tr.Context(now.Add(5*time.Second))["mode"] != "" {
+		t.Fatal("stale data should give no context")
+	}
+}

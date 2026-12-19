@@ -311,3 +311,35 @@ func (t *Tracker) Snapshot() (frames uint64, last time.Time, recent []Event, loc
 	local["from_game_log"] = t.logFacts
 	return t.frames, t.lastFrame, append([]Event(nil), t.recent...), local
 }
+
+// Context says where the player is, so the controls can show what's relevant: "ship" (seated in a vehicle),
+// "foot" (on foot or EVA), "menu" (front end / loading / a menu open) or "" (no recent game data).
+func (t *Tracker) Context(now time.Time) map[string]any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string]any{"mode": ""}
+	if t.lastFrame.IsZero() || now.Sub(t.lastFrame) > 3*time.Second {
+		return out
+	}
+	if t.gameState != "" && t.gameState != "in_game" {
+		out["mode"] = "menu"
+		return out
+	}
+	if t.state != nil {
+		out["locomotion"], out["role"], out["operator"], out["seat"] =
+			t.state.Locomotion, t.state.CrewRole, t.state.OperatorMode, t.state.SeatName
+	}
+	if t.vehicle != nil {
+		out["vehicle"], out["vehicle_type"] = t.vehicle.Name, t.vehicle.Type
+	}
+	switch {
+	case t.vehicle != nil || (t.state != nil && t.state.Locomotion == "seated"):
+		out["mode"] = "ship"
+	case t.state != nil && (t.state.Locomotion == "on_foot" || t.state.Locomotion == "eva"):
+		out["mode"] = "foot"
+	}
+	if t.menuOpen {
+		out["menu_open"] = true
+	}
+	return out
+}
