@@ -22,6 +22,11 @@ Two parts in this repo:
    or uses one pasted into the app (`%APPDATA%\CrewLink\config.json`). It is only ever sent to the game on 127.0.0.1.
    A refusal (UNAUTHENTICATED) shows as "needs the game's passphrase". 5.0 also adds location, player name, CrimeStat,
    operator mode, quantum travel and the tracked contract to the feed, which replace the Game.log fallbacks.
+   **Ship controls (5.0+):** the app's own page (127.0.0.1:47911) has buttons for game actions, paired with live state
+   from CIG's SDK field catalog (power, doors, lights, gear, flight assists, weapon aiming settings), plus every action the
+   game lists in `ListTriggerableActions`, with favourites. An action is sent only when the player presses a button on
+   that page — never from the website, telemetry, a timer or a loop (Developer Terms §4) — and only actions the game
+   offers. Needs Options → FOIP → Game Telemetry Actions. Nothing about controls is sent online.
    The tracked contract's details arrive only when its revision changes; the app keeps the last ones until then.
    The built-in schema matches the 5.0 PTU descriptors and CIG's SDK 5.0.4 protos; check a new build with
    `CREWLINK_REAL_EXE=…\StarCitizen.exe go test -run RealExe` in `desktop/`.

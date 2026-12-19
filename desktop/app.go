@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.6.1"
+const version = "0.7.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -51,6 +52,8 @@ type App struct {
 	logSaved   int    // contract log entries saved this session
 	importMsg  string // status of "import old logs"
 	importing  bool
+	acts       *actionBook
+	actsClient *http.Client
 }
 
 // flushContracts saves queued contract results to your own contract log.
@@ -170,7 +173,7 @@ func (a *App) logLoop(ctx context.Context) {
 }
 
 func newApp(cfg *ConfigStore, supa *Supa) *App {
-	return &App{cfg: cfg, supa: supa, tr: newTracker(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
+	return &App{cfg: cfg, supa: supa, tr: newTracker(), acts: newActionBook(), actsClient: newH2CClient(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
 }
 
 func (a *App) set(fn func()) {
@@ -267,7 +270,9 @@ func (a *App) telemetryLoop(ctx context.Context) {
 			if err != nil {
 				return
 			}
-			a.tr.Apply(fr, time.Now())
+			now := time.Now()
+			a.tr.Apply(fr, now)
+			a.acts.setFrame(msg, now)
 			a.set(func() { a.conn = "connected" })
 		})
 		if ctx.Err() != nil {

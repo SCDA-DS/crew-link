@@ -27,6 +27,7 @@ func (a *App) handler() http.Handler {
 		_, _ = w.Write(indexHTML)
 	})
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.State()) })
+	mux.HandleFunc("GET /api/controls", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Controls()) })
 
 	post := func(path string, fn func(r *http.Request) (any, error)) {
 		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +107,27 @@ func (a *App) handler() http.Handler {
 		a.mu.Unlock()
 		done, err := enableTelemetry(chs)
 		return map[string]any{"done": done}, err
+	})
+	// Game actions: only from a button press on this page (POST with X-CrewLink from this page's own origin).
+	post("/api/trigger", func(r *http.Request) (any, error) {
+		var b struct {
+			Name   string
+			HoldMs uint32
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		return nil, a.Trigger(b.Name, b.HoldMs)
+	})
+	post("/api/favourite", func(r *http.Request) (any, error) {
+		var b struct {
+			Name string
+			On   bool
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		return nil, a.ToggleFavourite(b.Name, b.On)
 	})
 	post("/api/import-logs", func(r *http.Request) (any, error) { return nil, a.ImportOldLogs() })
 	post("/api/open-web", func(r *http.Request) (any, error) { a.openURL(a.web); return nil, nil })

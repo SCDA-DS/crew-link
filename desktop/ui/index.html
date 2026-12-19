@@ -48,6 +48,17 @@
   .events li { padding:4px 0; border-bottom:1px dashed var(--line); }
   .err { color:var(--red); font-size:13px; }
   details summary { cursor:pointer; color:var(--muted); margin:6px 0; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; margin:6px 0 12px; }
+  .tile { position:relative; padding-right:26px !important; display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; min-height:64px; padding:10px 12px; border-radius:10px; user-select:none; touch-action:manipulation; }
+  .tile .st { font:700 11px/1 ui-monospace, Consolas, monospace; letter-spacing:.08em; color:var(--muted); }
+  .tile.on { border-color:#2f6b4a; background:#10281c; } .tile.on .st { color:var(--green); }
+  .tile.off .st { color:#c98b8b; }
+  .tile.sent { outline:2px solid var(--accent); }
+  .tile.bad { outline:2px solid var(--red); }
+  .tile .star { position:absolute; top:6px; right:8px; color:var(--muted); font-size:14px; line-height:1; padding:2px; }
+  .tile .star.fav { color:var(--gold); }
+  .tile.hold .st::after { content:" · HOLD"; color:var(--amber); }
+  .grp { margin:2px 0 0; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
   .never { border-left:3px solid var(--gold); padding:6px 10px; background:#1a1710; border-radius:6px; font-size:13px; }
 </style>
 </head>
@@ -85,6 +96,17 @@
       <button class="ok" onclick="api('/api/medic',{On:false})">✓ I'm OK</button>
     </div>
     <div id="vitals"></div>
+  </section>
+
+  <section class="wide" id="ctlSec">
+    <h2>Ship controls</h2>
+    <p class="muted small">Press a button to do it in game, the same as your key binding. The state beside each one comes from the game. Needs Star Citizen 5.0+ with <b>Options → FOIP → Game Telemetry Actions</b> switched on. These buttons only work on this PC — never from the website — and nothing about them is sent online. Click ☆ to pin an action to Favourites.</p>
+    <div id="ctlMsg" class="small"></div>
+    <div id="ctlGroups"></div>
+    <details id="allDet"><summary>All game actions (<span id="allCount">0</span>)</summary>
+      <input type="text" id="actSearch" placeholder="Search actions" style="width:100%;margin:6px 0" oninput="buildAll(true)">
+      <div id="allActs"></div>
+    </details>
   </section>
 
   <section>
@@ -256,6 +278,116 @@ async function refresh() {
 }
 refresh();
 setInterval(() => { if (document.activeElement?.tagName !== 'INPUT') refresh(); }, 1000);
+
+// ---------------------------------------------------------------- Ship controls
+let C = null, ctlSig = '', allSig = '', ctlMsgTimer = 0;
+const nice = (a) => a.replace(/^v_|^pc_|^foip_/, '').replace(/_/g, ' ').replace(/\b(ifcs|vtol|esp|hud|qt|atls|geo|pit|hmd|vr)\b/gi, (w) => w.toUpperCase()).replace(/\b\w/, (c) => c.toUpperCase());
+function tileHTML(name, label, holdable, isFav) {
+  return `<button class="tile${holdable ? ' hold' : ''}" data-act="${esc(name)}" data-hold="${holdable ? 1 : 0}" title="${esc(name)}">
+    <span class="star${isFav ? ' fav' : ''}" data-star="${esc(name)}">${isFav ? '★' : '☆'}</span>
+    <span class="lbl">${esc(label)}</span><span class="st"></span></button>`;
+}
+function ctlNote(text, bad) {
+  const el = $('ctlMsg'); el.className = 'small ' + (bad ? 'err' : 'muted'); el.textContent = text;
+  clearTimeout(ctlMsgTimer); if (text && bad) ctlMsgTimer = setTimeout(() => ctlNote(baseNote()), 5000);
+}
+function baseNote() {
+  if (!C) return '';
+  if (!C.connected) return 'Connect to the game first (see Game above).';
+  if (C.error) return C.error;
+  return '';
+}
+function buildControls() {
+  const acts = Object.fromEntries((C.actions || []).map((a) => [a.name, a]));
+  const favs = C.favourites || [];
+  const byAct = Object.fromEntries((C.controls || []).map((c) => [c.action, c]));
+  const sig = JSON.stringify([favs, (C.controls || []).map((c) => c.id), Object.keys(acts).length]);
+  if (sig !== ctlSig) {
+    ctlSig = sig;
+    let h = '';
+    if (favs.length) {
+      h += '<div class="grp">Favourites</div><div class="tiles">' +
+        favs.map((n) => tileHTML(n, byAct[n]?.label || nice(n), acts[n]?.holdable, true)).join('') + '</div>';
+    }
+    const groups = {};
+    for (const c of C.controls || []) (groups[c.group] ||= []).push(c);
+    for (const [g, list] of Object.entries(groups)) {
+      h += `<div class="grp">${esc(g)}</div><div class="tiles">` +
+        list.map((c) => tileHTML(c.action, c.label, acts[c.action]?.holdable, favs.includes(c.action))).join('') + '</div>';
+    }
+    $('ctlGroups').innerHTML = h;
+  }
+  // live state only — the buttons themselves stay put so a press isn't lost
+  for (const el of $('ctlGroups').querySelectorAll('.tile')) {
+    const c = byAct[el.dataset.act];
+    const st = el.querySelector('.st');
+    el.classList.toggle('on', c?.on === true);
+    el.classList.toggle('off', c?.on === false);
+    st.textContent = c ? (c.on === true ? 'ON' : c.on === false ? 'OFF' : '—') : '';
+    el.disabled = !C.connected || !!C.error;
+  }
+}
+function buildAll(force) {
+  const list = C?.actions || [];
+  $('allCount').textContent = list.length;
+  const q = $('actSearch').value.trim().toLowerCase();
+  const sig = JSON.stringify([list.length, q, C?.favourites]);
+  if (!force && sig === allSig) return;
+  allSig = sig;
+  const favs = C?.favourites || [];
+  const groups = {};
+  for (const a of list) {
+    if (q && !(a.name.toLowerCase().includes(q) || nice(a.name).toLowerCase().includes(q) || a.category.toLowerCase().includes(q))) continue;
+    (groups[a.category || 'Other'] ||= []).push(a);
+  }
+  $('allActs').innerHTML = Object.entries(groups).map(([g, l]) =>
+    `<div class="grp">${esc(g)}</div><div class="tiles">${l.map((a) => tileHTML(a.name, nice(a.name), a.holdable, favs.includes(a.name))).join('')}</div>`
+  ).join('') || '<p class="muted small">No actions yet.</p>';
+  const byAct = Object.fromEntries((C?.controls || []).map((c) => [c.action, c]));
+  for (const el of $('allActs').querySelectorAll('.tile')) {
+    el.disabled = !C?.connected || !!C?.error;
+    const c = byAct[el.dataset.act];
+    if (c) { el.classList.toggle('on', c.on === true); el.querySelector('.st').textContent = c.on === true ? 'ON' : c.on === false ? 'OFF' : ''; }
+  }
+}
+async function refreshControls() {
+  try { C = await (await fetch('/api/controls')).json(); } catch { return; }
+  buildControls();
+  if ($('allDet').open) buildAll(false); else $('allCount').textContent = (C.actions || []).length;
+  if (!$('ctlMsg').classList.contains('err') || !ctlMsgTimer) ctlNote(baseNote(), !!(C.error));
+}
+// A press sends one action. Holdable actions are held in game for as long as you held the button (10 s at most).
+const downAt = new WeakMap();
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target.closest('.tile'); if (!t || e.target.closest('[data-star]')) return;
+  downAt.set(t, performance.now());
+});
+document.addEventListener('pointerup', async (e) => {
+  const star = e.target.closest('[data-star]');
+  if (star) {
+    const name = star.dataset.star;
+    try { await api('/api/favourite', { Name: name, On: !(C?.favourites || []).includes(name) }); } catch (err) { ctlNote(err.message, true); }
+    ctlSig = ''; allSig = ''; refreshControls();
+    return;
+  }
+  const t = e.target.closest('.tile'); if (!t || t.disabled || !downAt.has(t)) return;
+  const held = Math.round(performance.now() - downAt.get(t)); downAt.delete(t);
+  const hold = t.dataset.hold === '1' && held > 300 ? Math.min(held, 10000) : 0;
+  t.classList.remove('bad'); t.classList.add('sent');
+  try { await api('/api/trigger', { Name: t.dataset.act, HoldMs: hold }); ctlNote(''); }
+  catch (err) { t.classList.add('bad'); ctlNote(nice(t.dataset.act) + ': ' + err.message, true); }
+  setTimeout(() => t.classList.remove('sent', 'bad'), 600);
+});
+// Keyboard (Enter / Space on a focused button) sends a plain press.
+document.addEventListener('click', async (e) => {
+  if (e.detail !== 0) return;
+  const t = e.target.closest('.tile'); if (!t || t.disabled) return;
+  try { await api('/api/trigger', { Name: t.dataset.act, HoldMs: 0 }); ctlNote(''); }
+  catch (err) { ctlNote(nice(t.dataset.act) + ': ' + err.message, true); }
+});
+$('allDet').addEventListener('toggle', () => buildAll(true));
+setInterval(() => { if (!document.hidden) refreshControls(); }, 400);
+refreshControls();
 </script>
 </body>
 </html>
