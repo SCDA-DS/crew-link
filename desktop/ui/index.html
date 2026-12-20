@@ -64,6 +64,7 @@
 <div id="updBar" hidden style="max-width:1100px;margin:12px auto 0;padding:0 20px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#123b3a;border:1px solid var(--accent);border-radius:12px;padding:10px 14px">
   <b id="updText"></b><span class="sp" style="flex:1"></span><span id="updErr" class="err"></span>
   <button class="primary" id="updBtn" onclick="run(()=>api('/api/update/apply'))">Update now</button></div></div>
+<div style="max-width:1100px;margin:0 auto;padding:0 20px"><div id="alertBar" hidden></div></div>
 <main>
   <section>
     <h2>Game</h2>
@@ -92,6 +93,18 @@
     <div id="vitals"></div>
   </section>
 
+  <section>
+    <h2>Alerts</h2>
+    <p class="muted small">Warnings at the top of this page and on your tablet, with a sound. Only on this PC — never sent online.</p>
+    <div class="rules" id="alertRules"></div>
+    <p id="soundHint" class="muted" hidden>🔔 Click anywhere on this page once to allow sounds.</p>
+  </section>
+
+  <section>
+    <h2>Tracked contract</h2>
+    <div id="contractBox"></div>
+  </section>
+
   <section class="wide">
     <h2>Ship dashboard</h2>
     <p class="muted small">Live from the game while you're seated in a ship — only on this PC (and your paired tablet), never sent online.</p>
@@ -105,6 +118,32 @@
     <div id="ctlMsg" class="small"></div>
     <div class="ctabs" id="ctlTabs"></div>
     <div id="ctlGrid"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Performance</h2>
+    <div id="perfBox"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Sessions</h2>
+    <p class="muted small">Kept on this PC (last 100 sessions).</p>
+    <div id="sessionBox"></div>
+  </section>
+
+  <section class="wide">
+    <h2>Stream overlay</h2>
+    <p class="muted small">Show your ship, location, tracked contract and alerts on stream. In OBS add a <b>Browser</b> source with this address (width 1920, height 1080) — the background is see-through. It only works on this PC.</p>
+    <div class="row" id="ovOpts">
+      <label class="switch"><input type="checkbox" value="ship" checked><span>Ship</span></label>
+      <label class="switch"><input type="checkbox" value="location" checked><span>Location</span></label>
+      <label class="switch"><input type="checkbox" value="contract" checked><span>Contract</span></label>
+      <label class="switch"><input type="checkbox" value="alerts" checked><span>Alerts</span></label>
+      <label class="switch"><input type="checkbox" value="perf"><span>FPS &amp; ping</span></label>
+      <select id="ovPos"><option value="bl">Bottom left</option><option value="br">Bottom right</option><option value="tl">Top left</option><option value="tr">Top right</option></select>
+    </div>
+    <p><code id="ovUrl"></code> <button id="ovCopy">Copy</button> <a id="ovOpen" target="_blank" rel="noopener">Preview</a></p>
+    <p class="muted small">Your org members' data is never in the overlay — only yours.</p>
   </section>
 
   <section class="wide">
@@ -169,6 +208,7 @@ const GROUPS = [
   ['environment', 'Environment', 'Outside temperature, radiation and breathable air.'],
   ['contract', 'Tracked contract', 'Title and current objective of the contract you are tracking.'],
   ['crimestat', 'CrimeStat', 'Your current CrimeStat level.'],
+  ['shard', 'Shard', "The server (shard) you're on, so your org can see who's on the same one. Needs Options → FOIP → Game Telemetry Debug Info switched on in game."],
   ['contracts', 'Contract log', 'Contracts you accept, complete or fail, payouts and blueprints received (from Game.log). Saved to YOUR contract log in Cargo Manifest — not shown to your org — and ticks blueprints off in Crafting.'],
 ];
 
@@ -308,5 +348,15 @@ setInterval(() => { if (document.activeElement?.tagName !== 'INPUT') refresh(); 
 </script>
 <script src="/controls.js"></script>
 <script src="/dash.js"></script>
+<script src="/insights.js"></script>
+<script>
+(() => {
+  const opts = document.getElementById('ovOpts'), pos = document.getElementById('ovPos');
+  const url = () => `${location.origin}/overlay?show=${[...opts.querySelectorAll('input:checked')].map((i) => i.value).join(',')}&pos=${pos.value}`;
+  const upd = () => { document.getElementById('ovUrl').textContent = url(); document.getElementById('ovOpen').href = url(); };
+  opts.addEventListener('change', upd); pos.addEventListener('change', upd); upd();
+  document.getElementById('ovCopy').addEventListener('click', async (e) => { try { await navigator.clipboard.writeText(url()); e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); } catch {} });
+})();
+</script>
 </body>
 </html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Crew Link overlay</title>
+<style>
+  /* Transparent, for an OBS browser source (1920×1080). Options: ?show=ship,location,contract,alerts,perf&pos=bl|br|tl|tr&scale=1 */
+  html, body { margin:0; background:transparent; overflow:hidden; }
+  body { font:600 20px/1.3 "Segoe UI", system-ui, sans-serif; color:#e9f4ff; }
+  #ov { position:fixed; display:flex; flex-direction:column; gap:10px; padding:28px; max-width:620px; transform-origin:bottom left; }
+  #ov.bl { left:0; bottom:0; } #ov.br { right:0; bottom:0; align-items:flex-end; transform-origin:bottom right; }
+  #ov.tl { left:0; top:0; transform-origin:top left; } #ov.tr { right:0; top:0; align-items:flex-end; transform-origin:top right; }
+  .w { background:rgba(8,14,22,.72); border:1px solid rgba(63,208,201,.35); border-left:4px solid #3fd0c9; border-radius:12px; padding:10px 16px; text-shadow:0 1px 2px #000; backdrop-filter:blur(3px); }
+  .k { font-size:13px; letter-spacing:.12em; text-transform:uppercase; color:#8fb3c9; }
+  .big { font:700 34px/1.1 "Cascadia Mono", Consolas, monospace; font-variant-numeric:tabular-nums; }
+  .row { display:flex; gap:22px; align-items:flex-end; flex-wrap:wrap; }
+  .row > div { display:flex; flex-direction:column; }
+  .bar { width:150px; height:8px; border-radius:99px; background:rgba(255,255,255,.15); overflow:hidden; margin-top:4px; }
+  .bar i { display:block; height:100%; background:#4ade80; }
+  .bar.warn i { background:#f5b041; } .bar.bad i { background:#ff6b6b; }
+  .al { border-left-color:#3fd0c9; }
+  .al.warn { border-left-color:#f5b041; border-color:rgba(245,176,65,.5); }
+  .al.critical { border-left-color:#ff6b6b; border-color:rgba(255,107,107,.6); animation:p 1.2s ease-in-out infinite; }
+  @keyframes p { 50% { background:rgba(90,21,21,.8); } }
+  .sub { color:#a9c3d6; font-size:16px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div id="ov"></div>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const show = new Set((q.get('show') || 'ship,location,contract,alerts').split(','));
+  const ov = document.getElementById('ov');
+  ov.className = ['bl', 'br', 'tl', 'tr'].includes(q.get('pos')) ? q.get('pos') : 'bl';
+  const scale = Math.min(3, Math.max(0.4, Number(q.get('scale')) || 1));
+  ov.style.transform = `scale(${scale})`;
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pct = (x) => (x == null ? null : x <= 1.5 ? x * 100 : x);
+  const bar = (label, v) => { const p = pct(v); if (p == null) return ''; const t = p >= 60 ? '' : p >= 25 ? 'warn' : 'bad';
+    return `<div><span class="k">${label} ${Math.round(p)}%</span><div class="bar ${t}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div></div>`; };
+  const dur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
+  const nice = (s) => String(s || '').replace(/_/g, ' ').replace(/\b\w/, (c) => c.toUpperCase());
+  function render(d) {
+    if (!d.live) { ov.innerHTML = ''; return; }
+    let h = '';
+    if (show.has('alerts')) for (const a of d.alerts || []) h += `<div class="w al ${a.level}">${esc(a.text)}</div>`;
+    if (show.has('contract') && d.contract) {
+      const c = d.contract, left = c.ends_at ? c.ends_at - Date.now() : null;
+      h += `<div class="w"><div class="k">Contract${c.total ? ` · ${c.done || 0}/${c.total}` : ''}${left > 0 ? ` · ${dur(left)} left` : ''}</div><div>${esc(c.title)}</div>${c.objective ? `<div class="sub">${esc(c.objective)}</div>` : ''}</div>`;
+    }
+    if (show.has('ship') && d.ship) {
+      const s = d.ship, qt = s.quantum;
+      const qtLine = qt && qt.state && !['off', 'idle'].includes(qt.state)
+        ? `<div class="sub">Quantum: ${esc(nice(qt.state))}${qt.destination ? ` → ${esc(qt.destination.display_name || qt.destination.id)}` : ''}${qt.eta_seconds ? ` · ${dur(qt.eta_seconds * 1000)}` : ''}</div>` : '';
+      h += `<div class="w"><div class="k">${esc(s.name || 'Ship')}${s.mode ? ` · ${{ navigation: 'NAV', scm: 'SCM', stealth: 'STEALTH' }[s.mode] || ''}` : ''}</div>
+        <div class="row"><div><span class="big">${s.speed != null ? Math.round(s.speed) : '—'}</span><span class="k">m/s</span></div>
+        ${s.altitude != null ? `<div><span class="big">${Math.round(s.altitude).toLocaleString()}</span><span class="k">m alt</span></div>` : ''}
+        ${bar('Hull', s.health)}${bar('Shields', s.shields)}${bar('Fuel', s.hydrogen)}</div>${qtLine}</div>`;
+    }
+    if (show.has('location') && d.location) {
+      h += `<div class="w"><div class="k">Location</div><div>${esc(d.location)}${d.location_parent ? ` <span class="sub">· ${esc(d.location_parent)}</span>` : ''}</div></div>`;
+    }
+    if (show.has('perf') && d.perf) {
+      h += `<div class="w"><div class="row"><div><span class="big">${Math.round(d.perf.fps)}</span><span class="k">FPS</span></div><div><span class="big">${Math.round(d.perf.ping_ms)}</span><span class="k">ms ping</span></div>${d.perf.server_fps ? `<div><span class="big">${Math.round(d.perf.server_fps)}</span><span class="k">server FPS</span></div>` : ''}</div></div>`;
+    }
+    ov.innerHTML = h;
+  }
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return; busy = true;
+    try { render(await (await fetch('/api/overlay', { cache: 'no-store' })).json()); } catch { ov.innerHTML = ''; } finally { busy = false; }
+  }, 250);
+})();
+</script>
+</body>
+</html>

@@ -30,6 +30,13 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.State()) })
 	mux.HandleFunc("GET /api/controls", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Controls()) })
 	mux.HandleFunc("GET /api/ship", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Dashboard()) })
+	mux.HandleFunc("GET /api/insights", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Insights()) })
+	// Stream overlay: a transparent page for an OBS browser source on this PC.
+	mux.HandleFunc("GET /overlay", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(overlayHTML)
+	})
+	mux.HandleFunc("GET /api/overlay", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Overlay()) })
 
 	post := func(path string, fn func(r *http.Request) (any, error)) {
 		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +137,16 @@ func (a *App) handler() http.Handler {
 			return nil, err
 		}
 		return nil, a.ToggleFavourite(b.Name, b.On)
+	})
+	post("/api/alert-rules", func(r *http.Request) (any, error) {
+		var b AlertRules
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		if b.QuantumLead < 3 || b.QuantumLead > 60 {
+			b.QuantumLead = 10
+		}
+		return nil, a.cfg.Update(func(c *Config) { c.Alerts = &b })
 	})
 	post("/api/update/check", func(r *http.Request) (any, error) { a.checkUpdate(r.Context()); return nil, nil })
 	post("/api/update/apply", func(r *http.Request) (any, error) { return nil, a.ApplyUpdate() })

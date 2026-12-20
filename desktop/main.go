@@ -33,6 +33,7 @@ func main() {
 	go cleanupOldExe()
 	go app.updateLoop(ctx)
 	go app.remoteLoop(ctx)
+	go app.insightsLoop(ctx)
 	go app.telemetryLoop(ctx)
 	go app.logLoop(ctx)
 	done := make(chan struct{})

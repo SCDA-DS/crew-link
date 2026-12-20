@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { condition, contractText, groupByShip, quantumText, groupBySquad, seatLabel, shipWarnings, sortCrew, visibleRows, type LiveRow } from '../src/model';
+import { condition, contractText, groupByShard, groupByShip, quantumText, shardLabel, groupBySquad, seatLabel, shipWarnings, sortCrew, visibleRows, type LiveRow } from '../src/model';
 
 const NOW = new Date('2026-11-28T10:00:00Z').getTime();
 const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
@@ -57,5 +57,15 @@ describe('5.0 quantum and contract lines', () => {
     expect(contractText({ title: 'Data Heist', objective: 'Reach the bunker', done: 2, total: 5, giver: 'Wikelo', ends_at: now + 725_000 }, now))
       .toBe('Data Heist — Reach the bunker (2/5) · Wikelo · 12m 05s left');
     expect(contractText({ title: 'Delivery', ends_at: now - 1 }, now)).toBe('Delivery');
+  });
+});
+
+describe('shards', () => {
+  it('labels shards and groups the crew with yours first', () => {
+    expect(shardLabel('pub_euw1b_9573427_110')).toBe('EU West · 9573427-110');
+    expect(shardLabel('something-else')).toBe('something-else');
+    const row = (id: string, shard?: string) => ({ user_id: id, status: shard ? { shard } : {} }) as never;
+    const g = groupByShard([row('a', 'pub_use1a_1_2'), row('me', 'pub_euw1b_9573427_110'), row('b', 'pub_euw1b_9573427_110'), row('c')], 'pub_euw1b_9573427_110');
+    expect(g.map((x) => [x.label, x.rows.length])).toEqual([['EU West · 9573427-110 — your shard', 2], ['US East · 1-2', 1], ['Shard not shared', 1]]);
   });
 });

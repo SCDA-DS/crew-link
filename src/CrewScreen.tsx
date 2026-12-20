@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Note } from '@orgtools/ui';
 import type { CrewApi } from './api';
-import { condition, displayName, groupByShip, groupBySquad, needsHelp, sortCrew, visibleRows, type CrewEvent, type Group, type LiveRow, type Member, type Squad } from './model';
+import { condition, displayName, groupByShard, groupByShip, groupBySquad, needsHelp, sortCrew, visibleRows, type CrewEvent, type Group, type LiveRow, type Member, type Squad } from './model';
 import { MemberCard } from './MemberCard';
 import { SquadManager } from './Squads';
 
-type View = 'all' | 'ship' | 'squad';
+type View = 'all' | 'ship' | 'squad' | 'shard';
 
-export function CrewScreen({ api, orgId, orgName, canManage, now: fixedNow }: { api: CrewApi; orgId: string; orgName: string; canManage: boolean; now?: number }) {
+export function CrewScreen({ api, orgId, orgName, canManage, now: fixedNow, meId }: { api: CrewApi; orgId: string; orgName: string; canManage: boolean; now?: number; meId?: string }) {
   const [rows, setRows] = useState<LiveRow[] | null>(null);
   const [events, setEvents] = useState<CrewEvent[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
@@ -79,8 +79,9 @@ export function CrewScreen({ api, orgId, orgName, canManage, now: fixedNow }: { 
     return sortCrew(r, byId, now);
   }, [rows, now, showOffline, helpOnly, squadFilter, squads, byId]);
 
-  const groups: Group[] = view === 'ship' ? groupByShip(shown) : view === 'squad' ? groupBySquad(shown, squads) : [{ key: 'all', label: '', rows: shown }];
   const live = visibleRows(rows ?? [], now, false);
+  const myShard = live.find((r) => r.user_id === meId)?.status?.shard;
+  const groups: Group[] = view === 'ship' ? groupByShip(shown) : view === 'squad' ? groupBySquad(shown, squads) : view === 'shard' ? groupByShard(shown, myShard) : [{ key: 'all', label: '', rows: shown }];
   const help = live.filter((r) => needsHelp(condition(r, now)));
   const squadColor = (uid: string) => squads.find((s) => s.members.includes(uid))?.color;
   const toggle = (uid: string) => setOpen((o) => {
@@ -100,13 +101,14 @@ export function CrewScreen({ api, orgId, orgName, canManage, now: fixedNow }: { 
         <div className={help.length ? 'alert' : ''}><b>{help.length}</b><span>need help</span></div>
         <div><b>{live.filter((r) => condition(r, now) === 'dead').length}</b><span>dead</span></div>
         <div><b>{new Set(live.map((r) => r.status?.ship?.name).filter(Boolean)).size}</b><span>ships crewed</span></div>
+        {myShard && <div className="same"><b>{live.filter((r) => r.user_id !== meId && r.status?.shard === myShard).length}</b><span>on your shard</span></div>}
       </div>
 
       <div className="cl-toolbar">
         <div className="cl-seg" role="group" aria-label="Group by">
-          {(['all', 'ship', 'squad'] as View[]).map((v) => (
+          {(['all', 'ship', 'squad', 'shard'] as View[]).map((v) => (
             <button key={v} type="button" aria-pressed={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-              {v === 'all' ? 'Everyone' : v === 'ship' ? 'By ship' : 'By squad'}
+              {v === 'all' ? 'Everyone' : v === 'ship' ? 'By ship' : v === 'squad' ? 'By squad' : 'By shard'}
             </button>
           ))}
         </div>
@@ -136,7 +138,7 @@ export function CrewScreen({ api, orgId, orgName, canManage, now: fixedNow }: { 
           {g.rows.length === 0 ? <p className="muted small">Nobody from this squad is in game.</p> : (
             <div className="cl-grid">
               {g.rows.map((r) => (
-                <MemberCard key={r.user_id} row={r} name={displayName(r, byId)} now={now} open={open.has(r.user_id)} onToggle={() => toggle(r.user_id)} events={events} squadColor={squadColor(r.user_id)} />
+                <MemberCard key={r.user_id} row={r} name={displayName(r, byId)} now={now} open={open.has(r.user_id)} onToggle={() => toggle(r.user_id)} events={events} squadColor={squadColor(r.user_id)} sameShard={!!myShard && r.user_id !== meId && r.status?.shard === myShard} />
               ))}
             </div>
           )}

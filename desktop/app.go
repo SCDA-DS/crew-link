@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.9.1"
+const version = "0.10.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -56,6 +56,7 @@ type App struct {
 	remote     *remoteHub
 	acts       *actionBook
 	dash       dashBook
+	ins        *insights
 	actsClient *http.Client
 }
 
@@ -176,7 +177,50 @@ func (a *App) logLoop(ctx context.Context) {
 }
 
 func newApp(cfg *ConfigStore, supa *Supa) *App {
-	return &App{cfg: cfg, supa: supa, tr: newTracker(), remote: &remoteHub{}, acts: newActionBook(), actsClient: newH2CClient(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
+	a := &App{cfg: cfg, supa: supa, tr: newTracker(), remote: &remoteHub{}, acts: newActionBook(), actsClient: newH2CClient(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
+	a.ins = newInsights(configDirFor(cfg))
+	a.tr.onEvent = func(kind string, at time.Time) { a.ins.onEvent(kind, at) }
+	a.logw.onEntry = func(e LogEntry) { a.ins.onLog(e, time.Now()) }
+	return a
+}
+
+func (a *App) alertRules() AlertRules {
+	if r := a.cfg.Get().Alerts; r != nil {
+		return *r
+	}
+	return defaultAlertRules()
+}
+
+// insightsLoop updates alerts, the performance history and session stats twice a second.
+func (a *App) insightsLoop(ctx context.Context) {
+	for ctx.Err() == nil {
+		now := time.Now()
+		snap := a.tr.insightSnap(now)
+		if snap.live {
+			a.dash.mu.Lock()
+			frame, at := append([]byte(nil), a.dash.frame...), a.dash.at
+			a.dash.mu.Unlock()
+			if frame != nil && now.Sub(at) < 2*time.Second {
+				snap.perf = perfFromGame(decodeGame(frame), now)
+				if snap.perf != nil && snap.perf.Shard != "" {
+					a.tr.SetShard(snap.perf.Shard)
+				}
+			}
+		}
+		a.ins.tick(now, snap, a.alertRules())
+		sleep(ctx, 500*time.Millisecond)
+	}
+}
+
+// Insights is what /api/insights returns (alerts, performance, sessions). Local only.
+func (a *App) Insights() map[string]any {
+	cur, past := a.ins.Sessions()
+	if len(past) > 30 {
+		past = past[:30]
+	}
+	perf := a.ins.Perf()
+	return map[string]any{"alerts": a.ins.Alerts(), "rules": a.alertRules(), "perf": perf, "shard": a.ins.Shard(),
+		"session": cur, "sessions": past, "now": time.Now().UnixMilli()}
 }
 
 func (a *App) set(fn func()) {

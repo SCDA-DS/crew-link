@@ -11,6 +11,7 @@ const ROWS: { what: string; detail: string; shared: 'always' | 'on' | 'off' | 'n
   { what: 'Environment', detail: 'Outside temperature, radiation, breathable air.', shared: 'off' },
   { what: 'Tracked contract', detail: 'Title and current objective.', shared: 'off' },
   { what: 'CrimeStat', detail: 'Your CrimeStat level.', shared: 'off' },
+  { what: 'Shard', detail: "The server you're on, so your org can see who's on the same one (needs Game Telemetry Debug Info in game).", shared: 'on' },
   { what: 'Contract log', detail: 'Contracts you accept, complete or fail, "Awarded … aUEC" payouts and blueprints received (from Game.log). Goes to your own log in Cargo Manifest and ticks blueprints off in Crafting. Optional button to import your old game logs too.', shared: 'private' },
   { what: 'aUEC balance', detail: "The game's feed includes it. Crew Link reads past it and never sends it.", shared: 'never' },
   { what: 'Game telemetry passphrase (5.0+)', detail: 'You paste it into the app once. It stays in the app\'s settings on your PC and is only given to the game on your PC.', shared: 'never' },

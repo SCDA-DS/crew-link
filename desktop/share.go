@@ -18,10 +18,11 @@ type ShareGroups struct {
 	Contract    bool `json:"contract"`    // tracked contract title and objective
 	CrimeStat   bool `json:"crimestat"`   // CrimeStat level
 	Contracts   bool `json:"contracts"`   // contract results, payouts and blueprints → your own contract log (not shared with the org)
+	Shard       bool `json:"shard"`       // the server (shard) you're on, so your org can see who's on the same one
 }
 
 func defaultShare() ShareGroups {
-	return ShareGroups{Vitals: true, Status: true, Location: true, Ship: true, Contracts: true}
+	return ShareGroups{Vitals: true, Status: true, Location: true, Ship: true, Contracts: true, Shard: true}
 }
 
 type Event struct {
@@ -49,6 +50,15 @@ type Tracker struct {
 	pending      []Event
 	recent       []Event // for the local page
 	logFacts     LogFacts
+	shard        string                          // from the game's debug info (Game Telemetry Debug Info)
+	onEvent      func(kind string, at time.Time) // session stats
+}
+
+// SetShard records the shard the game reports (needs Game Telemetry Debug Info switched on in game).
+func (t *Tracker) SetShard(s string) {
+	t.mu.Lock()
+	t.shard = s
+	t.mu.Unlock()
 }
 
 // SetLogFacts gives the tracker the Game.log fallbacks (4.10 telemetry has no name or location).
@@ -62,6 +72,9 @@ func newTracker() *Tracker { return &Tracker{life: "alive"} }
 
 func (t *Tracker) addEvent(kind string, detail map[string]any, now time.Time) {
 	e := Event{Kind: kind, Detail: detail, At: now}
+	if t.onEvent != nil {
+		t.onEvent(kind, now)
+	}
 	t.pending = append(t.pending, e)
 	if len(t.pending) > 20 {
 		t.pending = t.pending[len(t.pending)-20:]
@@ -180,6 +193,9 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p := map[string]any{"v": 1, "game_state": t.gameState}
+	if s.Shard && t.shard != "" {
+		p["shard"] = t.shard
+	}
 	if t.state != nil && t.state.PlayerName != "" {
 		p["player_name"] = t.state.PlayerName
 	} else if t.logFacts.Handle != "" {

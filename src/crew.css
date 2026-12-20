@@ -124,3 +124,6 @@
 .cl-warn span { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid #6b5a2f; color: #f5b041; }
 .cl-warn span.major { border-color: #ff5c5c; color: #fff; background: #8e2a22; }
 .cl-share.private { color: #8ab8ff; border-color: #2f4f7a; }
+.cl-shard { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #2a3b4d; color: #8195a8; vertical-align: middle; }
+.cl-shard.same { color: #4ade80; border-color: #2f6b4a; background: #10281c; }
+.cl-summary .same b { color: #4ade80; }

@@ -136,6 +136,7 @@ type LogFacts struct {
 
 type logWatcher struct {
 	mu      sync.Mutex
+	onEntry func(LogEntry) // session stats (called with mu held; must not call back into the watcher)
 	parser  contractParser
 	facts   LogFacts
 	pending []LogEntry // contract results waiting to be saved
@@ -179,6 +180,9 @@ func (w *logWatcher) apply(line string) {
 	defer w.mu.Unlock()
 	if got := w.parser.feed(line); len(got) > 0 {
 		for _, e := range got {
+			if w.onEntry != nil {
+				w.onEntry(e)
+			}
 			w.pending = append(w.pending, e)
 			if e.isObjective() {
 				continue

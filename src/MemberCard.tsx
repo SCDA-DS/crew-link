@@ -1,4 +1,4 @@
-import { CONDITION_LABEL, EVENT_LABEL, ago, ageSec, condition, contractText, quantumText, seatLabel, shipWarnings, whereText, type CrewEvent, type LiveRow } from './model';
+import { CONDITION_LABEL, EVENT_LABEL, ago, ageSec, condition, contractText, quantumText, seatLabel, shipWarnings, whereText, type CrewEvent, type LiveRow, shardLabel } from './model';
 import { Heartbeat } from './Heartbeat';
 
 function Bar({ label, pct, tone }: { label: string; pct: number | null | undefined; tone?: string }) {
@@ -15,8 +15,8 @@ function Bar({ label, pct, tone }: { label: string; pct: number | null | undefin
 
 const nice = (s?: string) => (s ? s.replace(/_/g, ' ') : '');
 
-export function MemberCard({ row, name, now, open, onToggle, events, squadColor }: {
-  row: LiveRow; name: string; now: number; open: boolean; onToggle: () => void; events: CrewEvent[]; squadColor?: string;
+export function MemberCard({ row, name, now, open, onToggle, events, squadColor, sameShard }: {
+  row: LiveRow; name: string; now: number; open: boolean; onToggle: () => void; events: CrewEvent[]; squadColor?: string; sameShard?: boolean;
 }) {
   const s = row.status ?? {};
   const c = condition(row, now);
@@ -33,6 +33,7 @@ export function MemberCard({ row, name, now, open, onToggle, events, squadColor 
         <span className="cl-name">
           <strong>{name}</strong>
           {s.player_name && s.player_name !== name && <small>{s.player_name}</small>}
+          {sameShard && <span className="cl-shard same" title={s.shard}>Same shard</span>}
         </span>
         <span className={`cl-state ${c}`}>{CONDITION_LABEL[c]}</span>
       </button>
@@ -84,6 +85,7 @@ export function MemberCard({ row, name, now, open, onToggle, events, squadColor 
             {s.environment && <div className="wide"><dt>Outside</dt><dd>{s.environment.temp != null ? `${Math.round(s.environment.temp)}°` : ''}{s.environment.breathable === false ? ' · not breathable' : ' · breathable'}{s.environment.radiation ? ` · radiation ${s.environment.radiation}` : ''}</dd></div>}
             {s.contract?.title && <div className="wide"><dt>Contract</dt><dd>{contractText(s.contract, Date.now())}</dd></div>}
             {s.crimestat != null && <div><dt>CrimeStat</dt><dd>{s.crimestat}</dd></div>}
+            {s.shard && <div><dt>Shard</dt><dd title={s.shard}>{shardLabel(s.shard)}</dd></div>}
           </dl>
           <h4>Recent</h4>
           {mine.length ? (

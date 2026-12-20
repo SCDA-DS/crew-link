@@ -102,7 +102,12 @@ var builtinSchema = &Schema{
 		"VehiclePowerState":              f("powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters"),
 		"EventsFrame":                    f("events"),
 		"GameEvent":                      f("type"),
-		"GameFrame":                      f("state", "menu_open", "game_mode"),
+		"GameFrame":                      {"state": 1, "menu_open": 2, "game_mode": 3, "debug": 5},
+		"GameDebugInfo": f("fps", "frame_time_ms", "main_thread_ms", "render_thread_ms", "gpu_ms", "vram", "network", "server",
+			"universe_time_unix_ms", "shard_id", "shard_name"),
+		"VideoMemory":       f("used_mb", "budget_mb"),
+		"NetworkStats":      f("ping_ms", "packet_loss_percent", "bits_per_second_in", "bits_per_second_out"),
+		"ServerPerformance": f("fps", "min_frame_time_ms", "max_frame_time_ms", "hitch_count"),
 	},
 	Enums: map[string]map[uint64]string{
 		"ActorLocomotionState":            en("on_foot", "eva", "seated"),

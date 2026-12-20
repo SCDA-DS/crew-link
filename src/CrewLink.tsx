@@ -77,7 +77,7 @@ export function CrewLink({ api, now }: { api: CrewApi | null; now?: number }) {
       {tab === 'crew' && p.user && org && (
         <p className="muted small cl-foot">Everything here comes from each player's Crew Link app, which shares only what they switch on. <button type="button" className="cl-linkbtn" onClick={() => setTab('app')}>What's shared?</button></p>
       )}
-      {tab === 'crew' && p.user && org && <CrewScreen key={org.org.id} api={api} orgId={org.org.id} orgName={org.org.name} canManage={canManage} now={now} />}
+      {tab === 'crew' && p.user && org && <CrewScreen key={org.org.id} api={api} orgId={org.org.id} orgName={org.org.name} canManage={canManage} now={now} meId={p.user.id} />}
     </div>
   );
 }

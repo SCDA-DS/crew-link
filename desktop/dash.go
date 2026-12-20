@@ -42,8 +42,15 @@ var dashKinds = map[string]map[string]string{
 		"weapons": "rep_msg:WeaponState", "countermeasures": "rep_msg:Countermeasures"},
 	"WeaponsSettings": {"fallback_convergence_distance": "bool", "magnified_ui": "bool", "precision_lines": "bool", "staggered_fire": "bool",
 		"use_lag_pips": "bool", "use_single_pips": "bool", "use_fading_pips": "bool", "gimbals_locked": "bool"},
-	"WeaponState":     {"name": "str", "is_powered": "bool", "ready_to_fire": "bool", "contained_in_preset": "bool"},
-	"Countermeasures": {"type": "enum:CountermeasureType", "amount": "u"},
+	"GameFrame": {"state": "enum:GameState", "menu_open": "bool", "game_mode": "str", "debug": "msg:GameDebugInfo?"},
+	"GameDebugInfo": {"fps": "f32", "frame_time_ms": "f32", "main_thread_ms": "f32", "render_thread_ms": "f32", "gpu_ms": "f32?",
+		"vram": "msg:VideoMemory?", "network": "msg:NetworkStats?", "server": "msg:ServerPerformance?",
+		"universe_time_unix_ms": "u", "shard_id": "str?", "shard_name": "str?"},
+	"VideoMemory":       {"used_mb": "u", "budget_mb": "u"},
+	"NetworkStats":      {"ping_ms": "f32", "packet_loss_percent": "f32", "bits_per_second_in": "u", "bits_per_second_out": "u"},
+	"ServerPerformance": {"fps": "f32", "min_frame_time_ms": "f32", "max_frame_time_ms": "f32", "hitch_count": "u"},
+	"WeaponState":       {"name": "str", "is_powered": "bool", "ready_to_fire": "bool", "contained_in_preset": "bool"},
+	"Countermeasures":   {"type": "enum:CountermeasureType", "amount": "u"},
 }
 
 func splitKind(k string) (kind, arg string, optional bool) {
@@ -137,6 +144,18 @@ func copysignHalf(x float64) float64 {
 		return -0.5
 	}
 	return 0.5
+}
+
+// decodeGame pulls the GameFrame (state, mode and — with Game Telemetry Debug Info on — performance) out of a frame.
+func decodeGame(frame []byte) map[string]any {
+	top := sch().msg("TelemetryStreamResponse")
+	var out map[string]any
+	_ = eachField(frame, func(f wireField) {
+		if f.num == top["game"] {
+			out = decodeDashMsg(f.bytes, "GameFrame")
+		}
+	})
+	return out
 }
 
 // decodeDashboard pulls the ship and weapons parts out of a whole TelemetryStreamResponse.

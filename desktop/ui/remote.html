@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/dash.css">
 </head>
 <body>
-<header><h1>Crew Link</h1><span class="muted small" id="who"></span><span class="sp"></span><div class="seg" id="viewSeg" hidden><button data-view="dash">Dashboard</button><button data-view="ctl">Controls</button></div></header>
+<header><h1>Crew Link</h1><span class="muted small" id="who"></span><span class="sp"></span><div class="seg" id="viewSeg" hidden><button data-view="dash">Dashboard</button><button data-view="ctl">Controls</button><button data-view="stats">Stats</button></div></header>
 <main>
   <div id="pairBox" class="pair" hidden>
     <h2 style="margin:0 0 6px;font-size:17px">Pair this device</h2>
@@ -45,7 +45,14 @@
     <button class="primary" id="pairBtn" style="width:100%">Pair</button>
     <p id="pairMsg" class="small err"></p>
   </div>
+  <div id="alertBar" hidden></div>
+  <p id="soundHint" class="muted small" hidden>🔔 Tap the screen once to allow alert sounds.</p>
   <div id="dashSec" hidden><div id="dash"></div></div>
+  <div id="statsSec" hidden>
+    <h3 class="muted small">TRACKED CONTRACT</h3><div id="contractBox"></div>
+    <h3 class="muted small" style="margin-top:16px">PERFORMANCE</h3><div id="perfBox"></div>
+    <h3 class="muted small" style="margin-top:16px">SESSIONS</h3><div id="sessionBox"></div>
+  </div>
   <div id="ctlSec" hidden>
     <div class="ctlbar"><span class="ctx" id="ctlCtx"></span><span class="sp"></span><input type="text" id="ctlSearch" placeholder="Search actions"><button class="toggle" id="ctlAll" title="Show tabs for both ship and on foot">Show all</button></div>
     <div id="ctlMsg" class="small"></div>
@@ -58,7 +65,7 @@ const $ = (id) => document.getElementById(id);
 async function me() { return (await fetch('/api/remote/me', { cache: 'no-store' })).json(); }
 function view(v) {
   try { localStorage.setItem('crewlink.view', v); } catch {}
-  $('dashSec').hidden = v !== 'dash'; $('ctlSec').hidden = v !== 'ctl';
+  $('dashSec').hidden = v !== 'dash'; $('ctlSec').hidden = v !== 'ctl'; $('statsSec').hidden = v !== 'stats';
   for (const b of $('viewSeg').querySelectorAll('button')) b.classList.toggle('active', b.dataset.view === v);
 }
 function start(name) {
@@ -66,7 +73,7 @@ function start(name) {
   let v = 'ctl'; try { v = localStorage.getItem('crewlink.view') || 'ctl'; } catch {}
   view(v);
   $('viewSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) view(b.dataset.view); });
-  for (const src of ['/controls.js', '/dash.js']) { const s = document.createElement('script'); s.src = src; document.body.appendChild(s); }
+  for (const src of ['/controls.js', '/dash.js', '/insights.js']) { const s = document.createElement('script'); s.src = src; document.body.appendChild(s); }
 }
 $('pairBtn').addEventListener('click', async () => {
   $('pairMsg').textContent = '';

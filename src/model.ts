@@ -36,6 +36,8 @@ export interface CrewStatus {
   environment?: { temp?: number; radiation?: number; breathable?: boolean };
   contract?: { title?: string; giver?: string; objective?: string; done?: number; total?: number; ends_at?: number };
   crimestat?: number;
+  /** The server the player is on (needs Game Telemetry Debug Info in game and the Shard switch in Crew Link). */
+  shard?: string;
 }
 
 export interface LiveRow { user_id: string; org_id: string | null; player_name: string | null; status: CrewStatus; updated_at: string }
@@ -97,6 +99,27 @@ export function groupByShip(rows: LiveRow[]): Group[] {
   return [...m.entries()]
     .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)))
     .map(([k, rs]) => ({ key: k || '_', label: k || 'Not in a ship', rows: rs }));
+}
+
+/** Friendly shard label: "pub_euw1b_9573427_110" -> "EU West · 9573427-110". */
+export function shardLabel(shard: string | undefined): string {
+  if (!shard) return '';
+  const m = /^pub_([a-z]+)(\d)?([a-z])?_(\d+)_(\d+)$/i.exec(shard);
+  if (!m) return shard;
+  const region: Record<string, string> = { euw: 'EU West', eue: 'EU East', use: 'US East', usw: 'US West', apse: 'Asia Pacific SE', apne: 'Asia Pacific NE', ap: 'Asia Pacific', au: 'Australia' };
+  return `${region[m[1].toLowerCase()] ?? m[1].toUpperCase()} · ${m[4]}-${m[5]}`;
+}
+
+export function groupByShard(rows: LiveRow[], myShard?: string): Group[] {
+  const m = new Map<string, LiveRow[]>();
+  for (const r of rows) {
+    const k = r.status?.shard || '';
+    if (!m.has(k)) m.set(k, []);
+    m.get(k)!.push(r);
+  }
+  return [...m.entries()]
+    .sort(([a, ra], [b, rb]) => (a === myShard ? -1 : b === myShard ? 1 : a === '' ? 1 : b === '' ? -1 : rb.length - ra.length))
+    .map(([k, rs]) => ({ key: k || '_', label: k ? `${shardLabel(k)}${k === myShard ? ' — your shard' : ''}` : 'Shard not shared', rows: rs }));
 }
 
 export function groupBySquad(rows: LiveRow[], squads: Squad[]): Group[] {

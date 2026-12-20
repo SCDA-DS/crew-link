@@ -15,6 +15,7 @@ type Config struct {
 	ShareOrg   string      `json:"share_org,omitempty"`
 	DeviceName string      `json:"device_name,omitempty"`
 	Share      ShareGroups `json:"share"`
+	Alerts     *AlertRules `json:"alerts,omitempty"` // nil: defaults
 	Paused     bool        `json:"paused"`
 	GameDir    string      `json:"game_dir,omitempty"`
 	Port       int         `json:"port,omitempty"` // 0 = read from Game.log, then try 2942 and 50051
