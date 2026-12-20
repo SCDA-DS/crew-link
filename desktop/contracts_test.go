@@ -107,3 +107,44 @@ func TestImportOldLogs(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+// Hauling objectives (for the Contracts tab), from real 4.10 Game.log lines.
+func TestHaulingObjectives(t *testing.T) {
+	lines := []string{
+		`<2026-03-13T12:55:40.463Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Junior Rank - Direct Medium Cargo Haul: " [34] to queue. New queue size: 1, MissionId: [54413b59-3202-4d9c-9411-4f201aec9094], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]`,
+		`<2026-03-13T12:55:40.463Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Deliver 0/103 SCU of Tin to Port Tressler: " [35] to queue. New queue size: 2, MissionId: [54413b59-3202-4d9c-9411-4f201aec9094], ObjectiveId: [dropoff_0ac0cdca-01ec-4469-8b51-91e3a1c26219_0_0] [Team_CoreGameplayFeatures][Missions][Comms]`,
+		`<2026-03-13T12:55:40.463Z>    "New Objective: Deliver 0/103 SCU of Tin to Port Tressler: " [35]`,
+		"<2026-03-13T13:15:16.245Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Objective Complete: Deliver 103/103 SCU of Tin to Port Tressler\r",
+		`<2026-03-13T13:15:16.245Z> : " [48] to queue. New queue size: 1, MissionId: [54413b59-3202-4d9c-9411-4f201aec9094], ObjectiveId: [dropoff_0ac0cdca-01ec-4469-8b51-91e3a1c26219_0_0] [Team_CoreGameplayFeatures][Missions][Comms]`,
+		`<2026-03-13T13:15:16.675Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: Junior Rank - Direct Medium Cargo Haul: " [49] to queue. New queue size: 2, MissionId: [54413b59-3202-4d9c-9411-4f201aec9094], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]`,
+		`<2026-03-13T13:15:16.843Z> [Notice] <SHUDEvent_OnNotification> Added notification "Awarded 28875 aUEC: " [50] to queue. New queue size: 3, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]`,
+		`<2026-03-13T13:20:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Rescue Captured Pilot: " [51] to queue. MissionId: [11111111-3202-4d9c-9411-4f201aec9094]`,
+	}
+	var p contractParser
+	var got []LogEntry
+	for _, l := range lines {
+		got = append(got, p.feed(l)...)
+	}
+	want := []LogEntry{
+		{Kind: "accepted", Title: "Junior Rank - Direct Medium Cargo Haul", At: "2026-03-13T12:55:40.463Z", Mission: "54413b59-3202-4d9c-9411-4f201aec9094"},
+		{Kind: "objective_new", Title: "Deliver 0/103 SCU of Tin to Port Tressler", At: "2026-03-13T12:55:40.463Z", Mission: "54413b59-3202-4d9c-9411-4f201aec9094"},
+		{Kind: "objective_done", Title: "Deliver 103/103 SCU of Tin to Port Tressler", At: "2026-03-13T13:15:16.245Z", Mission: "54413b59-3202-4d9c-9411-4f201aec9094"},
+		{Kind: "completed", Title: "Junior Rank - Direct Medium Cargo Haul", At: "2026-03-13T13:15:16.675Z", Mission: "54413b59-3202-4d9c-9411-4f201aec9094"},
+		{Kind: "reward", Title: "aUEC", Amount: "28875", At: "2026-03-13T13:15:16.843Z"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d entries: %+v", len(got), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%d: got %+v\nwant %+v", i, got[i], want[i])
+		}
+	}
+	// A wrapped objective with no tail still comes through, and the next line isn't lost.
+	p = contractParser{}
+	a := p.feed("<2026-03-13T13:15:16.245Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Objective Complete: Deliver 6/6 SCU of Tin to Teasa Spaceport")
+	b := p.feed(lines[6])
+	if len(a) != 0 || len(b) != 2 || b[0].Kind != "objective_done" || b[1].Kind != "reward" {
+		t.Fatalf("untailed: %+v %+v", a, b)
+	}
+}

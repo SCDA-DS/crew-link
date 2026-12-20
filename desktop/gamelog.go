@@ -29,33 +29,94 @@ var (
 	reNoteTime    = regexp.MustCompile(`^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)>`)
 	reContractEvt = regexp.MustCompile(`<SHUDEvent_OnNotification> Added notification "(Contract Accepted|Contract Complete|Contract Failed|Contract Abandoned|Received Blueprint):\s+(.+?):\s*" \[`)
 	reAwarded     = regexp.MustCompile(`<SHUDEvent_OnNotification> Added notification "Awarded ([\d,.]+) aUEC`)
+	reMission     = regexp.MustCompile(`MissionId: \[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]`)
+	// Hauling objectives: "Deliver 0/103 SCU of Tin to Port Tressler". "Objective Complete" notifications wrap onto a
+	// second line (": " [n] to queue … MissionId: […]), so the parser remembers the first half.
+	reObjective = regexp.MustCompile(`<SHUDEvent_OnNotification> Added notification "(New Objective|Objective Complete|Objective Failed|Objective Withdrawn): (Deliver \d+/\d+ SCU of .+? to .+?)(?::\s*" \[|\s*$)`)
+	reObjTail   = regexp.MustCompile(`^<[^>]+>\s*:\s*" \[\d+\] to queue`)
 )
+
+var objectiveKinds = map[string]string{
+	"New Objective": "objective_new", "Objective Complete": "objective_done",
+	"Objective Failed": "objective_failed", "Objective Withdrawn": "objective_failed",
+}
 
 // LogEntry is one line for cargo.log_game.
 type LogEntry struct {
-	Kind   string `json:"kind"`
-	Title  string `json:"title"`
-	Amount string `json:"amount,omitempty"`
-	At     string `json:"at"`
+	Kind    string `json:"kind"`
+	Title   string `json:"title"`
+	Amount  string `json:"amount,omitempty"`
+	At      string `json:"at"`
+	Mission string `json:"mission,omitempty"` // the game's MissionId: ties objectives to their contract
 }
+
+// isObjective: hauling objectives feed the Contracts tab; they aren't contract results.
+func (e LogEntry) isObjective() bool { return strings.HasPrefix(e.Kind, "objective_") }
 
 var contractKinds = map[string]string{
 	"Contract Accepted": "accepted", "Contract Complete": "completed", "Contract Failed": "failed",
 	"Contract Abandoned": "abandoned", "Received Blueprint": "blueprint",
 }
 
-// parseContractLine picks contract results, payouts and blueprints out of one Game.log line.
+// contractParser reads Game.log line by line (it keeps the first half of a wrapped objective notification).
+type contractParser struct{ pend *LogEntry }
+
+// parseContractLine reads one line on its own (no wrapped objectives).
 func parseContractLine(line string) (LogEntry, bool) {
+	if out := (&contractParser{}).feed(line); len(out) > 0 {
+		return out[0], true
+	}
+	return LogEntry{}, false
+}
+
+// feed picks contract results, payouts, blueprints and hauling objectives out of Game.log.
+func (p *contractParser) feed(line string) []LogEntry {
+	line = strings.TrimRight(line, "\r")
+	var out []LogEntry
+	if p.pend != nil {
+		e := *p.pend
+		p.pend = nil
+		if reObjTail.MatchString(line) {
+			if m := reMission.FindStringSubmatch(line); m != nil {
+				e.Mission = m[1]
+			}
+			return []LogEntry{e}
+		}
+		out = append(out, e) // no tail: keep it without a mission, and read this line normally
+	}
+	if e, ok := p.one(line); ok {
+		out = append(out, e)
+	}
+	return out
+}
+
+func (p *contractParser) one(line string) (LogEntry, bool) {
 	t := reNoteTime.FindStringSubmatch(line)
 	if t == nil {
 		return LogEntry{}, false
+	}
+	if m := reObjective.FindStringSubmatch(line); m != nil {
+		e := LogEntry{Kind: objectiveKinds[m[1]], Title: strings.TrimSpace(m[2]), At: t[1]}
+		if mm := reMission.FindStringSubmatch(line); mm != nil {
+			e.Mission = mm[1]
+			return e, true
+		}
+		if strings.HasSuffix(strings.TrimSpace(line), e.Title) { // wrapped: the MissionId is on the next line
+			p.pend = &e
+			return LogEntry{}, false
+		}
+		return e, true
 	}
 	if m := reContractEvt.FindStringSubmatch(line); m != nil {
 		title := strings.TrimSpace(m[2])
 		if title == "" || strings.Contains(title, "~mission(") {
 			return LogEntry{}, false
 		}
-		return LogEntry{Kind: contractKinds[m[1]], Title: title, At: t[1]}, true
+		e := LogEntry{Kind: contractKinds[m[1]], Title: title, At: t[1]}
+		if mm := reMission.FindStringSubmatch(line); mm != nil && mm[1] != "00000000-0000-0000-0000-000000000000" {
+			e.Mission = mm[1]
+		}
+		return e, true
 	}
 	if m := reAwarded.FindStringSubmatch(line); m != nil {
 		amt := strings.NewReplacer(",", "", ".", "").Replace(m[1])
@@ -75,6 +136,7 @@ type LogFacts struct {
 
 type logWatcher struct {
 	mu      sync.Mutex
+	parser  contractParser
 	facts   LogFacts
 	pending []LogEntry // contract results waiting to be saved
 	recent  []LogEntry // for the local page
@@ -115,9 +177,14 @@ func (w *logWatcher) Facts() LogFacts {
 func (w *logWatcher) apply(line string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if e, ok := parseContractLine(line); ok {
-		w.pending = append(w.pending, e)
-		w.recent = append([]LogEntry{e}, w.recent...)
+	if got := w.parser.feed(line); len(got) > 0 {
+		for _, e := range got {
+			w.pending = append(w.pending, e)
+			if e.isObjective() {
+				continue
+			}
+			w.recent = append([]LogEntry{e}, w.recent...)
+		}
 		if len(w.recent) > 20 {
 			w.recent = w.recent[:20]
 		}
@@ -208,9 +275,13 @@ func oldLogEntries(chs []GameChannel) ([]LogEntry, int) {
 			files++
 			sc := bufio.NewScanner(f)
 			sc.Buffer(make([]byte, 0, 64<<10), 1<<20)
+			var p contractParser
 			for sc.Scan() {
-				if e, ok := parseContractLine(sc.Text()); ok {
-					out = append(out, e)
+				// old sessions: contract results only (finished hauls shouldn't reappear in the Contracts tab)
+				for _, e := range p.feed(sc.Text()) {
+					if !e.isObjective() {
+						out = append(out, e)
+					}
 				}
 			}
 			_ = f.Close()
