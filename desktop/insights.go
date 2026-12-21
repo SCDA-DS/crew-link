@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -19,7 +20,7 @@ import (
 // Alert is one active warning. Level: "info", "warn" or "critical".
 type Alert struct {
 	ID    string `json:"id"`
-	Kind  string `json:"kind"` // survival | quantum | contract
+	Kind  string `json:"kind"` // survival | quantum | contract | ship
 	Level string `json:"level"`
 	Text  string `json:"text"`
 	Since int64  `json:"since"`
@@ -33,6 +34,60 @@ type AlertRules struct {
 	Sound    bool `json:"sound"`
 	// QuantumLead is how many seconds before arrival to warn.
 	QuantumLead int `json:"quantum_lead"`
+	// Ship warning lamps (nil = on, so older settings get them too).
+	Missile *bool `json:"missile,omitempty"`
+	Hit     *bool `json:"hit,omitempty"`
+	Prox    *bool `json:"prox,omitempty"`
+	Systems *bool `json:"systems,omitempty"`
+}
+
+func on(b *bool) bool { return b == nil || *b }
+
+var systemNames = map[string]string{"pwr": "Power", "wpn": "Weapons", "thr": "Thrusters", "shld": "Shields", "cool": "Cooling", "qdrv": "Quantum drive", "radr": "Radar"}
+
+// shipAlerts turns the ship's warning lamps ("hit:major", "misl:minor" …) into alerts.
+func shipAlerts(warnings []string, r AlertRules) []Alert {
+	var out []Alert
+	add := func(id, level, text string) { out = append(out, Alert{ID: id, Kind: "ship", Level: level, Text: text}) }
+	for _, w := range warnings {
+		lamp, sev, _ := strings.Cut(w, ":")
+		major := sev == "major"
+		switch lamp {
+		case "misl":
+			if on(r.Missile) {
+				if major {
+					add("misl", "critical", "Missile incoming — countermeasures!")
+				} else {
+					add("misl", "warn", "Missile warning")
+				}
+			}
+		case "hit":
+			if on(r.Hit) {
+				if major {
+					add("hit", "critical", "Taking heavy hits")
+				} else {
+					add("hit", "warn", "Taking hits")
+				}
+			}
+		case "prox":
+			if on(r.Prox) {
+				if major {
+					add("prox", "critical", "Collision warning")
+				} else {
+					add("prox", "warn", "Proximity")
+				}
+			}
+		default:
+			if name := systemNames[lamp]; name != "" && on(r.Systems) {
+				if major {
+					add("sys_"+lamp, "critical", name+" failure")
+				} else {
+					add("sys_"+lamp, "warn", name+" warning")
+				}
+			}
+		}
+	}
+	return out
 }
 
 func defaultAlertRules() AlertRules {
@@ -365,6 +420,9 @@ func (in *insights) tick(now time.Time, snap insightSnap, rules AlertRules) {
 			keep(a)
 		}
 	}
+	for _, a := range shipAlerts(snap.warnings, rules) {
+		keep(a)
+	}
 	if rules.Quantum {
 		if a := quantumAlert(snap.qt, rules.QuantumLead); a != nil {
 			keep(*a)
@@ -463,6 +521,7 @@ type insightSnap struct {
 	life     string
 	ship     string
 	qt       *Quantum
+	warnings []string
 	contract *Contract
 	perf     *PerfSample
 }
@@ -478,6 +537,7 @@ func (t *Tracker) insightSnap(now time.Time) insightSnap {
 	if t.vehicle != nil {
 		s.ship = t.vehicle.Name
 		s.qt = t.vehicle.Quantum
+		s.warnings = t.vehicle.Warnings
 	}
 	if t.state != nil {
 		s.contract = t.state.Contract

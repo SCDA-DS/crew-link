@@ -157,7 +157,7 @@ function renderAlerts() {
   const box = $('alertBar'); if (!box) return;
   const list = I?.alerts || [];
   box.hidden = list.length === 0;
-  box.innerHTML = list.map((a) => `<div class="al ${a.level}"><span class="al-k">${{ survival: '⚠', quantum: '◎', contract: '⏱' }[a.kind] || '!'}</span>${esc(a.text)}</div>`).join('');
+  box.innerHTML = list.map((a) => `<div class="al ${a.level}"><span class="al-k">${{ survival: '⚠', quantum: '◎', contract: '⏱', ship: '◆' }[a.kind] || '!'}</span>${esc(a.text)}</div>`).join('');
   // sound once per alert (and again if it gets worse)
   const now = new Set(), t = Date.now();
   for (const a of list) {
@@ -172,8 +172,17 @@ function renderAlerts() {
       heard.set(key, t);
     }
   }
-  for (const k of [...heard.keys()]) if (!now.has(k)) heard.delete(k);
+  // forget cleared alerts, but give ship lamps a 10 s cool-down so a flickering
+  // HIT or PROX lamp doesn't announce itself on every blink
+  for (const k of [...heard.keys()]) {
+    if (now.has(k)) { gone.delete(k); continue; }
+    const ship = /^(misl|hit|prox|sys_)/.test(k);
+    if (!ship) { heard.delete(k); continue; }
+    if (!gone.has(k)) gone.set(k, t);
+    else if (t - gone.get(k) > 10000) { heard.delete(k); gone.delete(k); }
+  }
 }
+const gone = new Map();
 
 function renderContract() {
   const box = $('contractBox'); if (!box) return;
@@ -254,8 +263,8 @@ function renderRules() {
   if (box.dataset.ready) return; // built once; the checkboxes keep their own state
   box.dataset.ready = '1';
   const r = I.rules;
-  box.innerHTML = [['survival', 'Survival — health, oxygen, hunger, thirst, temperature, radiation'], ['quantum', 'Quantum arrival'], ['contract', 'Contract running out of time'], ['sound', 'Play a sound']]
-    .map(([k, l]) => `<label class="switch"><input type="checkbox" data-rule="${k}" ${r[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')
+  box.innerHTML = [['survival', 'Survival — health, oxygen, hunger, thirst, temperature, radiation'], ['quantum', 'Quantum arrival'], ['contract', 'Contract running out of time'], ['missile', 'Missile lock / incoming missile'], ['hit', 'Taking hits'], ['prox', 'Proximity / collision'], ['systems', 'Ship system failures (power, coolers, shields, thrusters…)'], ['sound', 'Play a sound']]
+    .map(([k, l]) => `<label class="switch"><input type="checkbox" data-rule="${k}" ${(r[k] ?? ['missile', 'hit', 'prox', 'systems'].includes(k)) ? 'checked' : ''}><span>${l}</span></label>`).join('')
     + `<label class="small muted">Warn <input type="number" min="3" max="60" data-rule="quantum_lead" value="${r.quantum_lead}" style="width:60px"> seconds before quantum arrival</label>`;
   box.addEventListener('change', async () => {
     const body = {};

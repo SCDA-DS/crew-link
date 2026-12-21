@@ -157,3 +157,27 @@ func TestShieldFacesShared(t *testing.T) {
 		t.Fatalf("faces %v", ship)
 	}
 }
+
+func TestShipWarningAlerts(t *testing.T) {
+	r := defaultAlertRules()
+	got := ids(shipAlerts([]string{"misl:major", "hit:minor", "prox:minor", "cool:major", "qdrv:minor"}, r))
+	if got != "misl:critical,hit:warn,prox:warn,sys_cool:critical,sys_qdrv:warn" {
+		t.Fatalf("got %s", got)
+	}
+	off := false
+	r.Prox, r.Systems = &off, &off
+	if got := ids(shipAlerts([]string{"prox:major", "cool:major", "hit:major"}, r)); got != "hit:critical" {
+		t.Fatalf("switched off: %s", got)
+	}
+	// older settings without these switches get them all on
+	var old AlertRules
+	if len(shipAlerts([]string{"misl:minor"}, old)) != 1 {
+		t.Fatal("missing switch should mean on")
+	}
+	// they reach the alert list through the tracker snapshot
+	in := newInsights(t.TempDir())
+	in.tick(time.Now(), insightSnap{live: true, warnings: []string{"misl:major"}}, defaultAlertRules())
+	if a := in.Alerts(); len(a) != 1 || a[0].Text != "Missile incoming — countermeasures!" {
+		t.Fatalf("%+v", a)
+	}
+}

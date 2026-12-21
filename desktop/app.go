@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.12.0"
+const version = "0.12.1"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -210,7 +210,7 @@ func (a *App) insightsLoop(ctx context.Context) {
 			}
 		}
 		a.ins.tick(now, snap, a.alertRules())
-		sleep(ctx, 500*time.Millisecond)
+		sleep(ctx, 250*time.Millisecond)
 	}
 }
 

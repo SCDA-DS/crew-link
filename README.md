@@ -30,7 +30,7 @@ Two parts in this repo:
    **Ship dashboard:** speed, altitude, vertical speed, heading, G, hull, shields (with faces), fuel, boost, the ten
    warning lamps, power, flight assists, master mode, quantum travel and weapons — decoded from the feed and shown only
    on the app's page and the paired tablet (`/api/ship`), never sent online.
-   **Alerts, stats and overlay (local):** survival alerts (health, oxygen when the air isn't breathable, hunger and thirst
+   **Alerts, stats and overlay (local):** ship warning alerts (missile, hits, proximity, system failures — from the ship's warning lamps), survival alerts (health, oxygen when the air isn't breathable, hunger and thirst
    — they count down from 100 — body temperature in °C, radiation, intoxication), a quantum-arrival warning, a contract
    countdown (5 min / 1 min), a performance panel from Game Telemetry Debug Info (FPS, CPU/GPU, VRAM, ping, loss, server
    FPS, hitches, shard), per-session stats saved to `sessions.json`, and an OBS overlay at `/overlay`. None of it is sent
