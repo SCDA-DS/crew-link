@@ -74,7 +74,7 @@ function start(name) {
   let v = 'ctl'; try { v = localStorage.getItem('crewlink.view') || 'ctl'; } catch {}
   view(v);
   $('viewSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) view(b.dataset.view); });
-  for (const src of ['/controls.js', '/dash.js', '/insights.js']) { const s = document.createElement('script'); s.src = src; document.body.appendChild(s); }
+  for (const src of ['/controls.js', '/hud.js', '/dash.js', '/insights.js']) { const s = document.createElement('script'); s.src = src; document.body.appendChild(s); }
 }
 $('pairBtn').addEventListener('click', async () => {
   $('pairMsg').textContent = '';

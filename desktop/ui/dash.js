@@ -67,6 +67,8 @@ function shieldDiagram(faces) {
   return `<div class="dshield"><svg viewBox="0 0 100 120" role="img" aria-label="Shield faces">${g}${ship}</svg><div class="dshield-l">${list}</div></div>`;
 }
 
+const shieldHUD = (...x) => window.crewShieldHUD(...x);
+
 function render(d) {
   if (!d.connected) { box.innerHTML = '<p class="muted small">Connect to the game to see your ship.</p>'; return; }
   const v = d.vehicle;
@@ -100,13 +102,14 @@ function render(d) {
   const boost = ins.boost;
   h += `<div class="dbars">
     ${bar('Hull', v.health)}
-    ${bar('Shields', sh.level, faces)}
+    ${bar('Shields', sh.level)}
     ${bar('Hydrogen', ins.hydrogen_fuel)}
     ${ins.quantum_fuel != null ? bar('Quantum fuel', ins.quantum_fuel) : ''}
     ${boost ? bar('Boost' + (boost.engaged ? ' · engaged' : '') + (boost.critical ? ' · critical' : ''), boost.reserves) : ''}
   </div>`;
 
   h += `<div class="dgrid">
+    ${(sh.faces || []).length ? `<div class="dpanel dhud"><h4>Shields</h4>${shieldHUD(sh.faces, sh.level, v.health)}</div>` : ''}
     <div class="dpanel"><h4>Warnings</h4><div class="dlamps">${LAMPS.map(([k, l]) => `<span class="dlamp ${lamp(an[k])}" title="${esc(nice(an[k] || 'no data'))}">${l}</span>`).join('')}</div></div>`;
   if (pw) {
     h += `<div class="dpanel"><h4>Power</h4><div class="dchips">${[['powerplants', 'Power plant'], ['engines', 'Engines'], ['weapons', 'Weapons'], ['shield_generators', 'Shields'], ['coolers', 'Coolers'], ['life_support', 'Life support'], ['sensors', 'Sensors'], ['gravity_generators', 'Gravity'], ['shield_emitters', 'Emitters']]

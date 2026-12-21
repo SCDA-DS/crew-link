@@ -52,6 +52,9 @@ var overlayHTML []byte
 //go:embed ui/insights.js
 var insightsJS []byte
 
+//go:embed ui/hud.js
+var hudJS []byte
+
 // RemoteDevice is a paired tablet or phone. Only the token's hash is kept.
 type RemoteDevice struct {
 	ID    string    `json:"id"`
@@ -224,6 +227,10 @@ func serveAsset(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dash.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		_, _ = w.Write(dashJS)
+	})
+	mux.HandleFunc("GET /hud.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(hudJS)
 	})
 	mux.HandleFunc("GET /insights.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")

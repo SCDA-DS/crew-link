@@ -24,10 +24,13 @@
   @keyframes p { 50% { background:rgba(90,21,21,.8); } }
   .sub { color:#a9c3d6; font-size:16px; }
   .hidden { display:none; }
+  .hudw { padding:6px; border-left-width:1px; background:rgba(8,14,22,.55); }
 </style>
+<link rel="stylesheet" href="/dash.css">
 </head>
 <body>
 <div id="ov"></div>
+<script src="/hud.js"></script>
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
@@ -61,6 +64,9 @@
         <div class="row"><div><span class="big">${s.speed != null ? Math.round(s.speed) : '—'}</span><span class="k">m/s</span></div>
         ${s.altitude != null ? `<div><span class="big">${Math.round(s.altitude).toLocaleString()}</span><span class="k">m alt</span></div>` : ''}
         ${bar('Hull', s.health)}${bar('Shields', s.shields)}${bar('Fuel', s.hydrogen)}</div>${faceLine(s.faces)}${qtLine}</div>`;
+    }
+    if (show.has('shields') && d.ship && (d.ship.faces || []).length) {
+      h += `<div class="w hudw">${window.crewShieldHUD(d.ship.faces, d.ship.shields, d.ship.health, 260)}</div>`;
     }
     if (show.has('location') && d.location) {
       h += `<div class="w"><div class="k">Location</div><div>${esc(d.location)}${d.location_parent ? ` <span class="sub">· ${esc(d.location_parent)}</span>` : ''}</div></div>`;

@@ -84,3 +84,17 @@
   .dshield-l { display:grid; grid-template-columns:auto auto; gap:2px 10px; font-size:12px; color:#8195a8; }
   .dshield-l b { font-variant-numeric:tabular-nums; }
   .dshield-l div { display:flex; justify-content:space-between; gap:8px; }
+  /* HUD shield display */
+  .dhud { display:flex; flex-direction:column; align-items:center; grid-row:span 2; }
+  .shud { max-width:100%; height:auto; --ok:#4ade80; --warn:#f5b041; --bad:#ff6b6b; }
+  .shud .hring { fill:none; stroke:#1f2d3b; stroke-width:1; }
+  .shud .hseg { stroke:#16222f; stroke-linecap:butt; }
+  .shud .hseg.on { stroke-opacity:.95; }
+  .shud .hseg.low { animation:hlow 1s ease-in-out infinite; }
+  @keyframes hlow { 50% { stroke-opacity:.35; } }
+  .shud .hship { fill:rgba(63,208,201,.08); stroke-width:2.2; stroke-linejoin:round; }
+  .shud .hval { fill:#e6f6ff; font:700 22px ui-monospace, Consolas, monospace; text-anchor:middle; }
+  .shud .hsub { fill:#8195a8; font:600 8px system-ui, sans-serif; letter-spacing:.12em; text-anchor:middle; }
+  .shud .hlbl { font:700 14px ui-monospace, Consolas, monospace; dominant-baseline:middle; }
+  .shud .hk { fill:#8195a8; }
+  @media (prefers-reduced-motion: reduce) { .shud .hseg.low { animation:none; } }

@@ -146,6 +146,7 @@
     <p class="muted small">Show your ship, location, tracked contract and alerts on stream. In OBS add a <b>Browser</b> source with this address (width 1920, height 1080) — the background is see-through. It only works on this PC.</p>
     <div class="row" id="ovOpts">
       <label class="switch"><input type="checkbox" value="ship" checked><span>Ship</span></label>
+      <label class="switch"><input type="checkbox" value="shields"><span>Shield display</span></label>
       <label class="switch"><input type="checkbox" value="location" checked><span>Location</span></label>
       <label class="switch"><input type="checkbox" value="contract" checked><span>Contract</span></label>
       <label class="switch"><input type="checkbox" value="alerts" checked><span>Alerts</span></label>
@@ -389,6 +390,7 @@ setInterval(() => { if (document.activeElement?.tagName !== 'INPUT') refresh(); 
 
 </script>
 <script src="/controls.js"></script>
+<script src="/hud.js"></script>
 <script src="/dash.js"></script>
 <script src="/insights.js"></script>
 <script>
