@@ -147,3 +147,13 @@ func TestInsightsPagesServed(t *testing.T) {
 		t.Fatalf("%d %+v", w.Code, r)
 	}
 }
+
+func TestShieldFacesShared(t *testing.T) {
+	tr, now := newTracker(), time.Now()
+	lvl := 0.5
+	tr.Apply(&Frame{State: &ActorState{Locomotion: "seated"}, HasVehicle: true, Vehicle: &Vehicle{Name: "Cutlass Black", Shields: &lvl, ShieldFaces: []float64{0.9, 0.4, 0.1, 0.55}}}, now)
+	ship, _ := tr.Payload(defaultShare(), now)["ship"].(map[string]any)
+	if f, _ := ship["shield_faces_pct"].([]float64); len(f) != 4 || f[0] != 90 || f[3] != 55 {
+		t.Fatalf("faces %v", ship)
+	}
+}

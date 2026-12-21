@@ -42,6 +42,9 @@
     return `<div><span class="k">${label} ${Math.round(p)}%</span><div class="bar ${t}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div></div>`; };
   const dur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
   const nice = (s) => String(s || '').replace(/_/g, ' ').replace(/\b\w/, (c) => c.toUpperCase());
+  // Shield faces: Front, Back, Left, Right (1, 2 or 4 of them)
+  const FN = { 2: ['F', 'B'], 4: ['F', 'B', 'L', 'R'] };
+  const faceLine = (f) => (f && FN[f.length] ? `<div class="sub">Shields ${f.map((x, i) => `${FN[f.length][i]} ${Math.round(pct(x))}%`).join(' · ')}</div>` : '');
   function render(d) {
     if (!d.live) { ov.innerHTML = ''; return; }
     let h = '';
@@ -57,7 +60,7 @@
       h += `<div class="w"><div class="k">${esc(s.name || 'Ship')}${s.mode ? ` · ${{ navigation: 'NAV', scm: 'SCM', stealth: 'STEALTH' }[s.mode] || ''}` : ''}</div>
         <div class="row"><div><span class="big">${s.speed != null ? Math.round(s.speed) : '—'}</span><span class="k">m/s</span></div>
         ${s.altitude != null ? `<div><span class="big">${Math.round(s.altitude).toLocaleString()}</span><span class="k">m alt</span></div>` : ''}
-        ${bar('Hull', s.health)}${bar('Shields', s.shields)}${bar('Fuel', s.hydrogen)}</div>${qtLine}</div>`;
+        ${bar('Hull', s.health)}${bar('Shields', s.shields)}${bar('Fuel', s.hydrogen)}</div>${faceLine(s.faces)}${qtLine}</div>`;
     }
     if (show.has('location') && d.location) {
       h += `<div class="w"><div class="k">Location</div><div>${esc(d.location)}${d.location_parent ? ` <span class="sub">· ${esc(d.location_parent)}</span>` : ''}</div></div>`;

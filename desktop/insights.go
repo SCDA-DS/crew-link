@@ -521,7 +521,7 @@ func (a *App) Overlay() map[string]any {
 		if v, _ := decodeDashboard(a.dashFrame()); v != nil {
 			ship := map[string]any{"name": v["name"], "health": v["health"]}
 			if sh, _ := v["shields"].(map[string]any); sh != nil {
-				ship["shields"] = sh["level"]
+				ship["shields"], ship["faces"] = sh["level"], sh["faces"]
 			}
 			if fl, _ := v["flight"].(map[string]any); fl != nil {
 				if in, _ := fl["instruments"].(map[string]any); in != nil {

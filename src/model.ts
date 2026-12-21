@@ -28,6 +28,8 @@ export interface CrewStatus {
   location?: { path?: string[]; jurisdiction?: string; armistice?: boolean };
   ship?: {
     name?: string; manufacturer?: string; type?: string; hull_pct?: number; shields_pct?: number;
+    /** Per face, in Front, Back, Left, Right order (1, 2 or 4 entries). */
+    shield_faces_pct?: number[];
     quantum?: { state?: string; destination?: string; eta_seconds?: number; remaining_km?: number; spool_pct?: number };
     landed?: boolean; speed?: number; altitude?: number; h2_fuel_pct?: number; qt_fuel_pct?: number;
     /** warning lights that are on, e.g. "hit:major", "misl:minor" */

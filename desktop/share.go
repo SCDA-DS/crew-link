@@ -251,6 +251,13 @@ func (t *Tracker) Payload(s ShareGroups, now time.Time) map[string]any {
 		if t.vehicle.Shields != nil {
 			sh["shields_pct"] = round1(*t.vehicle.Shields * 100)
 		}
+		if n := len(t.vehicle.ShieldFaces); n == 1 || n == 2 || n == 4 { // Front, Back, Left, Right
+			faces := make([]float64, n)
+			for i, f := range t.vehicle.ShieldFaces {
+				faces[i] = math.Round(f * 100)
+			}
+			sh["shield_faces_pct"] = faces
+		}
 		if t.vehicle.Landed != nil {
 			sh["landed"] = *t.vehicle.Landed
 		}

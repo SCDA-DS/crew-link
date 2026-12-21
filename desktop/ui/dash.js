@@ -48,6 +48,25 @@ function compass(h) {
   return `<svg class="dcomp" viewBox="0 0 100 24" preserveAspectRatio="none">${marks.join('')}<path d="M50 0 L47 -3 L53 -3Z"/><line class="mid" x1="50" x2="50" y1="0" y2="13"/></svg>`;
 }
 
+// Shield faces arrive Front, Back, Left, Right (SDK 5.0), with 1 (bubble), 2 (front/back) or 4 (quadrant) entries.
+const FACE_NAMES = { 1: ['All round'], 2: ['Front', 'Back'], 4: ['Front', 'Back', 'Left', 'Right'] };
+const faceColor = (f) => { const p = pct(f); return p == null ? '#3a4b5c' : p >= 60 ? 'var(--ok)' : p >= 25 ? 'var(--warn)' : 'var(--bad)'; };
+function shieldDiagram(faces) {
+  const n = faces.length;
+  if (!FACE_NAMES[n]) return '';
+  const op = (f) => (0.25 + 0.75 * Math.min(1, Math.max(0, f))).toFixed(2);
+  const arc = (d, f) => `<path d="${d}" fill="none" stroke="${faceColor(f)}" stroke-opacity="${op(f)}" stroke-width="7" stroke-linecap="round"/>`;
+  // top-down: the ship points up; arcs sit around it
+  const F = 'M28 22 Q50 2 72 22', B = 'M28 98 Q50 118 72 98', L = 'M18 32 Q6 60 18 88', R = 'M82 32 Q94 60 82 88';
+  let g = '';
+  if (n === 1) g = `<ellipse cx="50" cy="60" rx="38" ry="50" fill="none" stroke="${faceColor(faces[0])}" stroke-opacity="${op(faces[0])}" stroke-width="7"/>`;
+  else if (n === 2) g = arc('M14 56 Q14 6 50 6 Q86 6 86 56', faces[0]) + arc('M14 64 Q14 114 50 114 Q86 114 86 64', faces[1]);
+  else g = arc(F, faces[0]) + arc(B, faces[1]) + arc(L, faces[2]) + arc(R, faces[3]);
+  const ship = '<path d="M50 26 L62 70 L58 92 L42 92 L38 70 Z" fill="#16222f" stroke="#4a6075" stroke-width="1.5"/>';
+  const list = FACE_NAMES[n].map((nm, i) => `<div><span>${nm}</span><b style="color:${faceColor(faces[i])}">${Math.round(pct(faces[i]))}%</b></div>`).join('');
+  return `<div class="dshield"><svg viewBox="0 0 100 120" role="img" aria-label="Shield faces">${g}${ship}</svg><div class="dshield-l">${list}</div></div>`;
+}
+
 function render(d) {
   if (!d.connected) { box.innerHTML = '<p class="muted small">Connect to the game to see your ship.</p>'; return; }
   const v = d.vehicle;
@@ -77,11 +96,11 @@ function render(d) {
     <div class="dcard"><span>G-force</span><b>${ins.g_meter ? n1(ins.g_meter.current) : '—'}</b><small>${ins.g_meter ? `max ${n1(ins.g_meter.max)} g` : 'g'}</small></div>
   </div>`;
 
-  const faces = (sh.faces || []).map((f) => `<i class="${tone(pct(f))}" style="opacity:${0.25 + 0.75 * Math.min(1, Math.max(0, f))}"></i>`).join('');
+  const faces = shieldDiagram(sh.faces || []);
   const boost = ins.boost;
   h += `<div class="dbars">
     ${bar('Hull', v.health)}
-    ${bar('Shields', sh.level, faces ? `<div class="dfaces">${faces}</div>` : '')}
+    ${bar('Shields', sh.level, faces)}
     ${bar('Hydrogen', ins.hydrogen_fuel)}
     ${ins.quantum_fuel != null ? bar('Quantum fuel', ins.quantum_fuel) : ''}
     ${boost ? bar('Boost' + (boost.engaged ? ' · engaged' : '') + (boost.critical ? ' · critical' : ''), boost.reserves) : ''}

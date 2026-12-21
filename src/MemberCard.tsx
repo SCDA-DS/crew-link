@@ -15,6 +15,13 @@ function Bar({ label, pct, tone }: { label: string; pct: number | null | undefin
 
 const nice = (s?: string) => (s ? s.replace(/_/g, ' ') : '');
 
+const FACES: Record<number, string[]> = { 2: ['F', 'B'], 4: ['F', 'B', 'L', 'R'] };
+/** " (F 90 · B 40 · L 10 · R 55)" — shield faces come Front, Back, Left, Right. */
+export function faceText(f?: number[]): string {
+  const n = f && FACES[f.length];
+  return n ? ` (${f!.map((x, i) => `${n[i]} ${Math.round(x)}`).join(' · ')})` : '';
+}
+
 export function MemberCard({ row, name, now, open, onToggle, events, squadColor, sameShard }: {
   row: LiveRow; name: string; now: number; open: boolean; onToggle: () => void; events: CrewEvent[]; squadColor?: string; sameShard?: boolean;
 }) {
@@ -49,7 +56,7 @@ export function MemberCard({ row, name, now, open, onToggle, events, squadColor,
         {s.ship?.name && (
           <div className="cl-ship">
             <span>🚀 {s.ship.name}{s.crew_role ? ` · ${nice(s.crew_role)}` : ''}</span>
-            <span className="cl-ship-nums">{s.ship.hull_pct != null && <>Hull {Math.round(s.ship.hull_pct)}%</>}{s.ship.shields_pct != null && <> · Shields {Math.round(s.ship.shields_pct)}%</>}</span>
+            <span className="cl-ship-nums">{s.ship.hull_pct != null && <>Hull {Math.round(s.ship.hull_pct)}%</>}{s.ship.shields_pct != null && <> · Shields {Math.round(s.ship.shields_pct)}%{faceText(s.ship.shield_faces_pct)}</>}</span>
           </div>
         )}
         {warn.length > 0 && (

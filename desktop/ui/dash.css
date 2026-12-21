@@ -79,3 +79,8 @@
   .rules { display:flex; flex-direction:column; gap:6px; }
   .vrow { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-top:6px; font-size:13px; }
   .vrow select { max-width:240px; }
+  .dshield { display:flex; align-items:center; gap:12px; margin-top:6px; }
+  .dshield svg { width:64px; height:78px; flex:0 0 auto; }
+  .dshield-l { display:grid; grid-template-columns:auto auto; gap:2px 10px; font-size:12px; color:#8195a8; }
+  .dshield-l b { font-variant-numeric:tabular-nums; }
+  .dshield-l div { display:flex; justify-content:space-between; gap:8px; }
