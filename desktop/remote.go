@@ -241,7 +241,7 @@ func (a *App) remoteHandler() http.Handler {
 	serveAsset(mux)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:")
 		_, _ = w.Write(remoteHTML)
 	})
 	mux.HandleFunc("GET /api/remote/me", func(w http.ResponseWriter, r *http.Request) {
@@ -258,6 +258,22 @@ func (a *App) remoteHandler() http.Handler {
 			return
 		}
 		writeJSON(w, a.Controls())
+	})
+	mux.HandleFunc("GET /api/voice/eleven", func(w http.ResponseWriter, r *http.Request) {
+		if a.pairedDevice(r) == nil {
+			http.Error(w, `{"error":"not paired"}`, http.StatusUnauthorized)
+			return
+		}
+		st := a.ElevenStatus()
+		delete(st, "voices")
+		writeJSON(w, st)
+	})
+	mux.HandleFunc("GET /api/tts", func(w http.ResponseWriter, r *http.Request) {
+		if a.pairedDevice(r) == nil {
+			http.Error(w, `{"error":"not paired"}`, http.StatusUnauthorized)
+			return
+		}
+		a.serveTTS(w, r)
 	})
 	mux.HandleFunc("GET /api/overlay", func(w http.ResponseWriter, r *http.Request) {
 		if a.pairedDevice(r) == nil {

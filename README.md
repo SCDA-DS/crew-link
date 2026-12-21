@@ -35,6 +35,12 @@ Two parts in this repo:
    countdown (5 min / 1 min), a performance panel from Game Telemetry Debug Info (FPS, CPU/GPU, VRAM, ping, loss, server
    FPS, hitches, shard), per-session stats saved to `sessions.json`, and an OBS overlay at `/overlay`. None of it is sent
    online. The only new shared item is the **shard** (a share switch), for the crew screen's "same shard" view.
+   **Spoken alerts:** the device's own voices, or ElevenLabs with the player's own API key (kept in this PC's
+   `config.json`, only sent to api.elevenlabs.io, never shown on the page). Each phrase is generated once and cached in
+   `tts/`; `/api/tts` needs the X-CrewLink header and allows 20 new phrases a minute. When the key is refused, the
+   credits run out or ElevenLabs is unreachable, the page falls back to the device voice.
+   **Player | Setup views:** the PC page opens on Player (you, contract, ship dashboard, controls, performance,
+   sessions) when not sharing with an org; Setup holds connection, account, sharing, alerts, tablet and overlay.
    **Tablet access (opt-in):** a second page on the home network (port 47912) with only the Ship controls. Devices pair
    with a 6-digit code from the PC page (5 minutes, 5 tries, one device per code) and get a random token cookie
    (HttpOnly, SameSite=Strict; only its SHA-256 is stored). Only private addresses are answered; devices can be removed.

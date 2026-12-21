@@ -23,7 +23,7 @@ func (a *App) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:")
 		_, _ = w.Write(indexHTML)
 	})
 	serveAsset(mux)
@@ -31,6 +31,14 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("GET /api/controls", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Controls()) })
 	mux.HandleFunc("GET /api/ship", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Dashboard()) })
 	mux.HandleFunc("GET /api/insights", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.Insights()) })
+	mux.HandleFunc("GET /api/voice/eleven", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.ElevenStatus()) })
+	mux.HandleFunc("GET /api/tts", func(w http.ResponseWriter, r *http.Request) {
+		if !localOrigin(r) {
+			http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+			return
+		}
+		a.serveTTS(w, r)
+	})
 	// Stream overlay: a transparent page for an OBS browser source on this PC.
 	mux.HandleFunc("GET /overlay", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -137,6 +145,13 @@ func (a *App) handler() http.Handler {
 			return nil, err
 		}
 		return nil, a.ToggleFavourite(b.Name, b.On)
+	})
+	post("/api/voice/eleven", func(r *http.Request) (any, error) {
+		var b struct{ Key, Voice *string }
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			return nil, err
+		}
+		return a.ElevenStatus(), a.SetEleven(r.Context(), b.Key, b.Voice)
 	})
 	post("/api/alert-rules", func(r *http.Request) (any, error) {
 		var b AlertRules

@@ -16,6 +16,13 @@
   @media (max-width: 860px) { main { grid-template-columns:1fr; } }
   section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
   section.wide { grid-column: 1 / -1; }
+  body[data-view="player"] section[data-view="setup"], body[data-view="setup"] section[data-view="player"] { display:none; }
+  .seg { display:flex; border:1px solid var(--line2); border-radius:10px; overflow:hidden; margin-left:14px; }
+  .seg button { border:0; border-radius:0; padding:6px 14px; background:transparent; }
+  .seg button.active { background:#123b3a; color:#c8fffb; }
+  .you { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline; }
+  .you .nm { font-size:22px; font-weight:700; }
+  .vit.more { grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); }
   h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--gold); }
   p { margin:6px 0; }
   .muted { color:var(--muted); }
@@ -56,6 +63,7 @@
 <body>
 <header>
   <h1>Crew Link</h1><span class="ver" id="ver"></span>
+  <div class="seg" id="viewTabs" role="tablist"><button data-v="player" role="tab">Player</button><button data-v="setup" role="tab">Setup</button></div>
   <span class="sp"></span>
   <span id="gamePill" class="pill"><span class="dot"></span><span>…</span></span>
   <span id="sharePill" class="pill"><span class="dot"></span><span>…</span></span>
@@ -66,7 +74,7 @@
   <button class="primary" id="updBtn" onclick="run(()=>api('/api/update/apply'))">Update now</button></div></div>
 <div style="max-width:1100px;margin:0 auto;padding:0 20px"><div id="alertBar" hidden></div></div>
 <main>
-  <section>
+  <section data-view="setup">
     <h2>Game</h2>
     <div id="game"></div>
     <details style="margin-top:10px"><summary>Game passphrase (5.0+)</summary>
@@ -78,22 +86,23 @@
     </details>
   </section>
 
-  <section>
+  <section data-view="setup">
     <h2>Your account</h2>
     <div id="account"></div>
   </section>
 
-  <section>
-    <h2>Medic</h2>
-    <p class="muted small">Let your crew know you need help. Clears itself when you respawn.</p>
-    <div class="row">
+  <section class="wide" data-view="player">
+    <h2>You</h2>
+    <div id="you"></div>
+    <div id="vitals"></div>
+    <div class="row" style="margin-top:10px">
       <button class="medic" onclick="api('/api/medic',{On:true})">✚ Need medic</button>
       <button class="ok" onclick="api('/api/medic',{On:false})">✓ I'm OK</button>
+      <span class="muted small">Tells your crew you need help; clears itself when you respawn.</span>
     </div>
-    <div id="vitals"></div>
   </section>
 
-  <section>
+  <section data-view="setup">
     <h2>Alerts</h2>
     <p class="muted small">Warnings at the top of this page and on your tablet, with a sound. Only on this PC — never sent online.</p>
     <div class="rules" id="alertRules"></div>
@@ -101,18 +110,18 @@
     <p id="soundHint" class="muted" hidden>🔔 Click anywhere on this page once to allow sounds.</p>
   </section>
 
-  <section>
+  <section class="wide" data-view="player">
     <h2>Tracked contract</h2>
     <div id="contractBox"></div>
   </section>
 
-  <section class="wide">
+  <section data-view="player" class="wide">
     <h2>Ship dashboard</h2>
     <p class="muted small">Live from the game while you're seated in a ship — only on this PC (and your paired tablet), never sent online.</p>
     <div id="dash"></div>
   </section>
 
-  <section class="wide" id="ctlSec">
+  <section data-view="player" class="wide" id="ctlSec">
     <h2>Ship controls</h2>
     <p class="muted small">Press a button to do it in game, the same as your key binding. The state beside each one comes from the game. Needs Star Citizen 5.0+ with <b>Options → FOIP → Game Telemetry Actions</b> switched on. These buttons only work on this PC — never from the website — and nothing about them is sent online. Tabs follow where you are (in a ship or on foot, and your operator mode); “Show all” shows every tab. Click ☆ to pin an action to Favourites.</p>
     <div class="ctlbar"><span class="ctx" id="ctlCtx"></span><span class="sp"></span><input type="text" id="ctlSearch" placeholder="Search actions"><button class="toggle" id="ctlAll" title="Show tabs for both ship and on foot">Show all</button></div>
@@ -121,18 +130,18 @@
     <div id="ctlGrid"></div>
   </section>
 
-  <section class="wide">
+  <section data-view="player" class="wide">
     <h2>Performance</h2>
     <div id="perfBox"></div>
   </section>
 
-  <section class="wide">
+  <section data-view="player" class="wide">
     <h2>Sessions</h2>
     <p class="muted small">Kept on this PC (last 100 sessions).</p>
     <div id="sessionBox"></div>
   </section>
 
-  <section class="wide">
+  <section data-view="setup" class="wide">
     <h2>Stream overlay</h2>
     <p class="muted small">Show your ship, location, tracked contract and alerts on stream. In OBS add a <b>Browser</b> source with this address (width 1920, height 1080) — the background is see-through. It only works on this PC.</p>
     <div class="row" id="ovOpts">
@@ -147,21 +156,21 @@
     <p class="muted small">Your org members' data is never in the overlay — only yours.</p>
   </section>
 
-  <section class="wide">
+  <section data-view="setup" class="wide">
     <h2>Tablet access</h2>
     <p class="muted small">Use a tablet or phone on your home network as a button box for the Ship controls above (only those — not your account or sharing settings). Off unless you switch it on; each device must be paired with a code from this page, and you can remove it any time. Windows may ask to allow Crew Link on <b>private networks</b> — say yes.</p>
     <label class="switch"><input type="checkbox" id="remoteOn" onchange="run(()=>api('/api/remote',{On:this.checked}))"><span><b>Allow paired tablets and phones on my home network</b></span></label>
     <div id="remoteBox"></div>
   </section>
 
-  <section>
+  <section data-view="setup">
     <h2>What you share</h2>
     <p class="muted small">Switch off anything you don't want your org to see. Changes apply straight away.</p>
     <div id="switches"></div>
     <p class="never"><b>Never sent:</b> your aUEC balance, chat, keystrokes, other players' names, or anything from game memory. Crew Link reads the game's own telemetry feed, plus from Game.log only: your handle, the jurisdiction you entered, armistice on/off, and (for your private contract log) contract results, payouts and blueprints received.</p>
   </section>
 
-  <section class="wide">
+  <section data-view="setup" class="wide">
     <h2>Exactly what is sent</h2>
     <p class="muted small" id="sentInfo"></p>
     <pre id="payload">Nothing yet.</pre>
@@ -171,7 +180,7 @@
     </details>
   </section>
 
-  <section class="wide">
+  <section data-view="setup" class="wide">
     <h2>Contract log</h2>
     <p class="muted small" id="clInfo"></p>
     <ul class="events" id="contracts"></ul>
@@ -181,7 +190,7 @@
     </div>
   </section>
 
-  <section class="wide">
+  <section data-view="setup" class="wide">
     <h2>Recent events</h2>
     <ul class="events" id="events"></ul>
   </section>
@@ -289,11 +298,43 @@ function renderVitals(s) {
   const v = (s.read && s.read.vitals) || null;
   if (!v) { $('vitals').innerHTML = '<p class="muted small" style="margin-top:10px">Vitals show here once you spawn.</p>'; return; }
   const g = (x) => (x && x.max ? Math.round((x.current / x.max) * 100) + '%' : '—');
-  $('vitals').innerHTML = `<div class="vit">
+  const env = (s.read && s.read.environment) || {};
+  $('vitals').innerHTML = `<div class="vit more">
     <div><small>Health</small><strong>${g(v.health)}</strong></div>
     <div><small>Heart rate</small><strong>${Math.round(v.heart_rate || 0)} bpm</strong></div>
     <div><small>Oxygen</small><strong>${g(v.oxygen)}</strong></div>
-    <div><small>Body temp</small><strong>${v.body_temperature ? v.body_temperature.current.toFixed(1) + '°' : '—'}</strong></div></div>`;
+    <div><small>Hunger</small><strong>${g(v.hunger)}</strong></div>
+    <div><small>Thirst</small><strong>${g(v.thirst)}</strong></div>
+    <div><small>Body temp</small><strong>${v.body_temperature ? v.body_temperature.current.toFixed(1) + '°' : '—'}</strong></div>
+    <div><small>Outside</small><strong>${env.external_temperature != null ? Math.round(env.external_temperature) + '°' : '—'}${env.breathable_atmosphere === false ? ' · no air' : ''}</strong></div>
+    ${env.ambient_radiation_rate > 0 ? `<div><small>Radiation</small><strong>${env.ambient_radiation_rate.toFixed(1)}</strong></div>` : ''}</div>`;
+}
+const niceW = (x) => String(x || '').replace(/_/g, ' ').replace(/\b\w/, (c) => c.toUpperCase());
+function renderYou(s) {
+  const r = s.read || {}, st = r.state || {}, gl = r.from_game_log || {};
+  const name = st.player_name || gl.handle || 'You';
+  const loc = (st.location && st.location.length) ? st.location.slice(-3).join(' › ') : gl.jurisdiction || '';
+  const bits = [];
+  if (st.locomotion) bits.push(niceW(st.locomotion));
+  if (st.crew_role) bits.push(niceW(st.crew_role) + (st.seat_name ? ` (${st.seat_name})` : ''));
+  if (st.operator_mode && !['inactive', 'flight'].includes(st.operator_mode)) bits.push(niceW(st.operator_mode) + ' mode');
+  $('you').innerHTML = s.conn !== 'connected' ? `<p class="muted">Not connected to the game yet — see <a href="#" onclick="setView('setup');return false">Setup</a>.</p>`
+    : `<div class="you"><span class="nm">${esc(name)}</span>${loc ? `<span>📍 ${esc(loc)}</span>` : ''}${(st.armistice_zone || gl.armistice) ? '<span class="pill good"><span class="dot"></span>Armistice</span>' : ''}${st.crime_stat ? `<span class="pill bad"><span class="dot"></span>CrimeStat ${st.crime_stat}</span>` : ''}${st.jurisdiction ? `<span class="muted small">${esc(st.jurisdiction)}</span>` : ''}</div>
+       ${bits.length ? `<div class="muted small">${esc(bits.join(' · '))}</div>` : ''}`;
+}
+
+// Player | Setup: personal use opens on Player; the choice is remembered.
+let viewChosen = null;
+try { viewChosen = localStorage.getItem('crewlink.pcview'); } catch {}
+function setView(v, remember = true) {
+  document.body.dataset.view = v;
+  for (const b of document.querySelectorAll('#viewTabs button')) b.classList.toggle('active', b.dataset.v === v);
+  if (remember) { viewChosen = v; try { localStorage.setItem('crewlink.pcview', v); } catch {} }
+}
+document.getElementById('viewTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); });
+function renderView(s) {
+  if (viewChosen) { if (document.body.dataset.view !== viewChosen) setView(viewChosen, false); return; }
+  setView(s.share_org ? 'setup' : 'player', false);
 }
 
 function renderUpdate(s) {
@@ -326,7 +367,7 @@ function render(s) {
   pill($('gamePill'), s.conn === 'connected' ? 'good' : s.conn === 'waiting' ? 'warn' : 'bad', s.conn === 'connected' ? 'In game' : s.conn === 'waiting' ? 'Waiting to spawn' : 'No game data');
   const sharing = s.linked && !s.paused && s.conn === 'connected' && s.sent_ago != null && s.sent_ago < 15;
   pill($('sharePill'), sharing ? 'good' : s.paused ? 'warn' : '', sharing ? 'Sharing' : s.paused ? 'Paused' : s.linked ? 'Not sharing' : 'Not linked');
-  renderGame(s); renderAccount(s); renderSwitches(s); renderVitals(s); renderUpdate(s); renderRemote(s);
+  renderGame(s); renderAccount(s); renderSwitches(s); renderVitals(s); renderYou(s); renderView(s); renderUpdate(s); renderRemote(s);
   $('sentInfo').textContent = !s.linked ? 'Not linked yet — this is what would be sent.' : s.paused ? 'Paused — nothing is being sent.' :
     s.sent_ago != null ? `Sent ${s.sends} times; last ${Math.round(s.sent_ago)}s ago. About once a second while you're in game.` : 'Sent once you are in game.';
   $('payload').textContent = s.payload ? JSON.stringify(s.payload, null, 2) : 'Nothing yet.';

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.10.1"
+const version = "0.11.0"
 
 type linkState struct {
 	Code    string    `json:"code"`
@@ -57,6 +57,7 @@ type App struct {
 	acts       *actionBook
 	dash       dashBook
 	ins        *insights
+	eleven     *elevenState
 	actsClient *http.Client
 }
 
@@ -179,6 +180,7 @@ func (a *App) logLoop(ctx context.Context) {
 func newApp(cfg *ConfigStore, supa *Supa) *App {
 	a := &App{cfg: cfg, supa: supa, tr: newTracker(), remote: &remoteHub{}, acts: newActionBook(), actsClient: newH2CClient(), web: defaultWebURL, conn: "searching", quit: make(chan struct{}), openURL: openBrowser}
 	a.ins = newInsights(configDirFor(cfg))
+	a.eleven = newEleven()
 	a.tr.onEvent = func(kind string, at time.Time) { a.ins.onEvent(kind, at) }
 	a.logw.onEntry = func(e LogEntry) { a.ins.onLog(e, time.Now()) }
 	return a

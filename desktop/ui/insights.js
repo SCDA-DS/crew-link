@@ -39,7 +39,9 @@ function renderSoundHint() {
 // ---------------------------------------------------------------- voice (this device's own speech voices)
 // Settings are kept per device (PC and tablet can use different voices), in this browser's storage.
 const VKEY = 'crewlink.voice';
-let V = { on: false, voice: '', rate: 1, volume: 1, repeat: true };
+let V = { on: false, engine: 'device', voice: '', rate: 1, volume: 1, repeat: true };
+let E = null; // ElevenLabs status from the app (never the key)
+const isTablet = location.port === '47912';
 try { V = { ...V, ...JSON.parse(localStorage.getItem(VKEY) || '{}') }; } catch {}
 const saveV = () => { try { localStorage.setItem(VKEY, JSON.stringify(V)); } catch {} };
 const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
@@ -56,8 +58,37 @@ function spoken(text) {
     .replace(/\s*—\s*/g, '. ')
     .replace(/\bSCU\b/g, 'S C U');
 }
+// ElevenLabs audio, made by Crew Link on the PC (cached per phrase). Plays one at a time; critical ones cut in.
+let playing = null, queue = Promise.resolve();
+async function elevenAudio(text) {
+  const r = await fetch('/api/tts?text=' + encodeURIComponent(text), { headers: { 'X-CrewLink': '1' }, cache: 'no-store' });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'ElevenLabs unavailable'); }
+  return URL.createObjectURL(await r.blob());
+}
+function playUrl(url) {
+  return new Promise((res) => {
+    const a = new Audio(url); a.volume = V.volume; a.playbackRate = V.rate; playing = a;
+    a.onended = a.onerror = () => { URL.revokeObjectURL(url); if (playing === a) playing = null; res(); };
+    a.play().catch(() => res());
+  });
+}
 function say(text, level) {
-  if (!synth || !V.on) return false;
+  if (!V.on) return false;
+  if (V.engine === 'eleven' && E?.usable) {
+    const t = spoken(text);
+    const job = async () => {
+      try { await playUrl(await elevenAudio(t)); }
+      catch (e) { fallbackNote = e.message; deviceSay(text, level); } // out of credits, offline…: the device voice
+    };
+    if (level === 'critical') { playing?.pause(); synth?.cancel(); queue = job(); }
+    else queue = queue.then(job);
+    return true;
+  }
+  return deviceSay(text, level);
+}
+let fallbackNote = '';
+function deviceSay(text, level) {
+  if (!synth) return false;
   const u = new SpeechSynthesisUtterance(spoken(text));
   const v = synth.getVoices().find((x) => x.name === V.voice);
   if (v) u.voice = v;
@@ -67,21 +98,56 @@ function say(text, level) {
   return true;
 }
 
+async function loadEleven() {
+  try { E = await (await fetch('/api/voice/eleven', { cache: 'no-store' })).json(); } catch { E = null; }
+}
+function elevenHTML() {
+  const credits = E?.credits_limit ? `${Number(E.credits_used).toLocaleString()} of ${Number(E.credits_limit).toLocaleString()} credits used this month${E.resets_at ? ` · resets ${new Date(E.resets_at).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : ''}` : '';
+  const status = E?.error ? `<p class="err small">${esc(E.error)}</p>` : E?.usable ? `<p class="muted small">✔ ElevenLabs ready${credits ? ' · ' + esc(credits) : ''}. Phrases are saved after the first time, so repeats are free.</p>` : '';
+  if (isTablet) {
+    return E?.has_key ? status || '<p class="muted small">Pick an ElevenLabs voice on the PC.</p>' : '<p class="muted small">Set up ElevenLabs on the PC\'s Crew Link page first.</p>';
+  }
+  if (!E?.has_key) {
+    return `<p class="muted small">Paste your own ElevenLabs API key (elevenlabs.io → Developers → API keys; give it <b>Text to Speech</b> and <b>Voices: read</b>). It stays on this PC and is only sent to ElevenLabs. The free plan gives 10,000 credits a month — one per character, so roughly 150–250 alerts. When they run out, the device voice takes over.</p>
+      <div class="row"><input type="password" id="eKey" autocomplete="off" placeholder="ElevenLabs API key" style="flex:1"><button id="eSave">Save key</button></div>${status}`;
+  }
+  const vs = (E.voices || []).map((v) => `<option value="${esc(v.voice_id)}" ${v.voice_id === E.voice ? 'selected' : ''}>${esc(v.name)}${v.accent ? ` · ${esc(v.accent)}` : ''}${v.gender ? ` · ${esc(v.gender)}` : ''}</option>`).join('');
+  return `<div class="vrow"><label>ElevenLabs voice <select id="eVoice"><option value="">Choose…</option>${vs}</select></label><button id="eRemove" class="danger">Remove key</button></div>${status}`;
+}
 function renderVoice() {
   const box = $('voiceBox'); if (!box) return;
-  if (!synth) { box.innerHTML = '<p class="muted small">This browser has no speech voices.</p>'; return; }
   const list = voices();
   const opts = list.map((v) => `<option value="${esc(v.name)}" ${v.name === V.voice ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))} (${esc(v.lang)})</option>`).join('');
   box.innerHTML = `<label class="switch"><input type="checkbox" id="vOn" ${V.on ? 'checked' : ''}><span><b>Read alerts aloud</b> on this device</span></label>
-    <div class="vrow"><label>Voice <select id="vVoice"><option value="">Default</option>${opts}</select></label>
+    <div class="vrow"><label>Voice from <select id="vEngine"><option value="device" ${V.engine !== 'eleven' ? 'selected' : ''}>This device</option><option value="eleven" ${V.engine === 'eleven' ? 'selected' : ''}>ElevenLabs</option></select></label></div>
+    ${V.engine === 'eleven' ? `<div class="eleven">${elevenHTML()}</div>` : ''}
+    <div class="vrow"><label>${V.engine === 'eleven' ? 'Backup voice' : 'Voice'} <select id="vVoice"><option value="">Default</option>${opts}</select></label>
     <label>Speed <input type="range" id="vRate" min="0.7" max="1.5" step="0.05" value="${V.rate}"></label>
     <label>Volume <input type="range" id="vVol" min="0.2" max="1" step="0.05" value="${V.volume}"></label>
     <label class="switch"><input type="checkbox" id="vRep" ${V.repeat ? 'checked' : ''}><span>Repeat critical alerts every 30 s</span></label>
     <button id="vTest">Test voice</button></div>`;
-  const read = () => { V = { on: $('vOn').checked, voice: $('vVoice').value, rate: Number($('vRate').value), volume: Number($('vVol').value), repeat: $('vRep').checked }; saveV(); };
-  box.onchange = read;
+  const read = () => { V = { on: $('vOn').checked, engine: $('vEngine').value, voice: $('vVoice').value, rate: Number($('vRate').value), volume: Number($('vVol').value), repeat: $('vRep').checked }; saveV(); };
+  const post = async (body) => {
+    const r = await fetch('/api/voice/eleven', { method: 'POST', headers: { 'X-CrewLink': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Could not save');
+    await loadEleven(); renderVoice();
+  };
+  box.onchange = async (e) => {
+    if (e.target.id === 'eVoice') { try { await post({ Voice: e.target.value }); } catch (err) { alertNote(err.message); } return; }
+    if (e.target.id === 'eKey') return;
+    const engineChanged = e.target.id === 'vEngine';
+    read();
+    if (engineChanged) { await loadEleven(); renderVoice(); }
+  };
+  box.onclick = async (e) => {
+    if (e.target.id === 'eSave') { try { await post({ Key: $('eKey').value }); } catch (err) { alertNote(err.message); } }
+    if (e.target.id === 'eRemove') { try { await post({ Key: '' }); } catch (err) { alertNote(err.message); } }
+  };
   $('vTest').onclick = () => { read(); const was = V.on; V.on = true; say('Arriving at Port Tressler in 8s', 'info'); V.on = was; };
 }
+function alertNote(m) { const b = $('voiceBox'); if (!b) return; let p = b.querySelector('.vnote'); if (!p) { p = document.createElement('p'); p.className = 'vnote err small'; b.appendChild(p); } p.textContent = m; }
+setInterval(() => { if (V.engine === 'eleven' && !document.hidden) loadEleven().then(() => { const s = document.querySelector('#voiceBox .eleven'); if (s && !s.contains(document.activeElement)) s.innerHTML = elevenHTML(); }); }, 30000);
 if (synth) synth.onvoiceschanged = renderVoice;
 
 // ---------------------------------------------------------------- state
@@ -209,7 +275,7 @@ async function tick() {
     I = await r.json();
     if ($('contractBox') && (n++ % 2 === 0)) { try { O = await (await fetch('/api/overlay', { cache: 'no-store' })).json(); } catch {} }
     renderAlerts(); renderContract(); renderPerf(); renderRules(); renderSoundHint();
-    if (n === 1) renderVoice();
+    if (n === 1) { await loadEleven(); renderVoice(); }
     if (n % 10 === 1) renderSessions();
   } catch { /* closing or restarting */ } finally { busy = false; }
 }
