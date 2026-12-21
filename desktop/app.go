@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const version = "0.10.0"
+const version = "0.10.1"
 
 type linkState struct {
 	Code    string    `json:"code"`

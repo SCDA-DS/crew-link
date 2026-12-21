@@ -36,6 +36,54 @@ function renderSoundHint() {
   const a = ctx; h.hidden = !(I?.rules?.sound) || (a && a.state === 'running');
 }
 
+// ---------------------------------------------------------------- voice (this device's own speech voices)
+// Settings are kept per device (PC and tablet can use different voices), in this browser's storage.
+const VKEY = 'crewlink.voice';
+let V = { on: false, voice: '', rate: 1, volume: 1, repeat: true };
+try { V = { ...V, ...JSON.parse(localStorage.getItem(VKEY) || '{}') }; } catch {}
+const saveV = () => { try { localStorage.setItem(VKEY, JSON.stringify(V)); } catch {} };
+const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+const voices = () => (synth ? synth.getVoices().filter((v) => /^en/i.test(v.lang)) : []);
+
+/** "Thirst 8% — drink something" -> "Thirst 8 percent. Drink something." */
+function spoken(text) {
+  return text
+    .replace(/(\d+)h (\d+)m\b/g, (_, h, m) => `${h} hour${h === '1' ? '' : 's'} ${Number(m)} minutes`)
+    .replace(/(\d+)m (\d+)s\b/g, (_, m, s) => `${m} minute${m === '1' ? '' : 's'} ${Number(s)} seconds`)
+    .replace(/\b(\d+)s\b/g, (_, s) => `${s} second${s === '1' ? '' : 's'}`)
+    .replace(/(\d)%/g, '$1 percent')
+    .replace(/°C/g, ' degrees')
+    .replace(/\s*—\s*/g, '. ')
+    .replace(/\bSCU\b/g, 'S C U');
+}
+function say(text, level) {
+  if (!synth || !V.on) return false;
+  const u = new SpeechSynthesisUtterance(spoken(text));
+  const v = synth.getVoices().find((x) => x.name === V.voice);
+  if (v) u.voice = v;
+  u.rate = V.rate; u.volume = V.volume;
+  if (level === 'critical') synth.cancel(); // urgent ones jump the queue
+  synth.speak(u);
+  return true;
+}
+
+function renderVoice() {
+  const box = $('voiceBox'); if (!box) return;
+  if (!synth) { box.innerHTML = '<p class="muted small">This browser has no speech voices.</p>'; return; }
+  const list = voices();
+  const opts = list.map((v) => `<option value="${esc(v.name)}" ${v.name === V.voice ? 'selected' : ''}>${esc(v.name.replace(/^Microsoft /, ''))} (${esc(v.lang)})</option>`).join('');
+  box.innerHTML = `<label class="switch"><input type="checkbox" id="vOn" ${V.on ? 'checked' : ''}><span><b>Read alerts aloud</b> on this device</span></label>
+    <div class="vrow"><label>Voice <select id="vVoice"><option value="">Default</option>${opts}</select></label>
+    <label>Speed <input type="range" id="vRate" min="0.7" max="1.5" step="0.05" value="${V.rate}"></label>
+    <label>Volume <input type="range" id="vVol" min="0.2" max="1" step="0.05" value="${V.volume}"></label>
+    <label class="switch"><input type="checkbox" id="vRep" ${V.repeat ? 'checked' : ''}><span>Repeat critical alerts every 30 s</span></label>
+    <button id="vTest">Test voice</button></div>`;
+  const read = () => { V = { on: $('vOn').checked, voice: $('vVoice').value, rate: Number($('vRate').value), volume: Number($('vVol').value), repeat: $('vRep').checked }; saveV(); };
+  box.onchange = read;
+  $('vTest').onclick = () => { read(); const was = V.on; V.on = true; say('Arriving at Port Tressler in 8s', 'info'); V.on = was; };
+}
+if (synth) synth.onvoiceschanged = renderVoice;
+
 // ---------------------------------------------------------------- state
 let I = null, O = null, heard = new Map();
 
@@ -45,11 +93,18 @@ function renderAlerts() {
   box.hidden = list.length === 0;
   box.innerHTML = list.map((a) => `<div class="al ${a.level}"><span class="al-k">${{ survival: '⚠', quantum: '◎', contract: '⏱' }[a.kind] || '!'}</span>${esc(a.text)}</div>`).join('');
   // sound once per alert (and again if it gets worse)
-  const now = new Set();
+  const now = new Set(), t = Date.now();
   for (const a of list) {
     const key = a.id + ':' + a.level; now.add(key);
-    if (!heard.has(key) && I.rules?.sound) beep(a.level);
-    heard.set(key, true);
+    const last = heard.get(key);
+    if (last == null) {
+      if (I.rules?.sound) beep(a.level);
+      if (I.rules?.sound) setTimeout(() => say(a.text, a.level), a.level === 'critical' ? 600 : 400);
+      heard.set(key, t);
+    } else if (a.level === 'critical' && V.repeat && t - last > 30000) {
+      if (I.rules?.sound) say(a.text, a.level);
+      heard.set(key, t);
+    }
   }
   for (const k of [...heard.keys()]) if (!now.has(k)) heard.delete(k);
 }
@@ -154,6 +209,7 @@ async function tick() {
     I = await r.json();
     if ($('contractBox') && (n++ % 2 === 0)) { try { O = await (await fetch('/api/overlay', { cache: 'no-store' })).json(); } catch {} }
     renderAlerts(); renderContract(); renderPerf(); renderRules(); renderSoundHint();
+    if (n === 1) renderVoice();
     if (n % 10 === 1) renderSessions();
   } catch { /* closing or restarting */ } finally { busy = false; }
 }

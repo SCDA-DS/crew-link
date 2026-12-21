@@ -77,3 +77,5 @@
   .stab th { text-align:left; font-size:11px; color:#8195a8; text-transform:uppercase; letter-spacing:.06em; padding:4px 6px; border-bottom:1px solid #1f2d3b; }
   .stab td { padding:5px 6px; border-bottom:1px solid #16222f; vertical-align:top; }
   .rules { display:flex; flex-direction:column; gap:6px; }
+  .vrow { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin-top:6px; font-size:13px; }
+  .vrow select { max-width:240px; }
